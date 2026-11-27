@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cachyos-boot-rescue:schema:backup:repair-plan",
+  "title": "Repair Plan",
+  "description": "Plano persistido de uma transação de reparo da Fase 7.",
+  "type": "object",
+  "properties": {
+    "plan_id": {
+      "type": "string",
+      "description": "Identificador único do plano."
+    },
+    "title": {
+      "type": "string",
+      "description": "Título legível do plano."
+    },
+    "description": {
+      "type": "string",
+      "description": "Descrição legível da finalidade do plano."
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/repairStep"
+      }
+    },
+    "global_preconditions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/precondition"
+      }
+    },
+    "authorized_roots": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "Raiz absoluta autorizada para os caminhos do plano."
+      }
+    }
+  },
+  "required": [
+    "plan_id",
+    "title",
+    "description",
+    "steps",
+    "global_preconditions",
+    "authorized_roots"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "preflightRequirement": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "path_exists"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "path_absent"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "command_exists"
+            },
+            "command": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "command"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "mount_point"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "writable_path"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "free_space"
+            },
+            "path": {
+              "type": "string"
+            },
+            "minimum_bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "minimum_bytes"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "precondition": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/preflightRequirement"
+          }
+        }
+      },
+      "required": [
+        "description",
+        "requirements"
+      ],
+      "additionalProperties": false
+    },
+    "stepValidation": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/preflightRequirement"
+          }
+        }
+      },
+      "required": [
+        "description",
+        "requirements"
+      ],
+      "additionalProperties": false
+    },
+    "rollbackInstruction": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "restore_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "required": [
+        "description",
+        "restore_paths",
+        "commands"
+      ],
+      "additionalProperties": false
+    },
+    "repairStep": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "affected_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "precondition": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/precondition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "risk_level": {
+          "enum": [
+            "Low",
+            "Medium",
+            "High"
+          ]
+        },
+        "rollback": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/rollbackInstruction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "validation": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/stepValidation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "affected_paths",
+        "commands",
+        "precondition",
+        "risk_level",
+        "rollback",
+        "validation"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -88,7 +88,11 @@ impl TaskManager {
             AppCommand::CancelOperation { op_id } => self.cancel_operation(op_id),
             AppCommand::ExportReport { output_path } => self.spawn_export_report(output_path),
             AppCommand::LeaveChroot => self.leave_chroot().await,
-            AppCommand::TerminalResize | AppCommand::Tick => {}
+            AppCommand::ShowTransactionReview { .. }
+            | AppCommand::ConfirmTransaction
+            | AppCommand::CancelTransaction
+            | AppCommand::TerminalResize
+            | AppCommand::Tick => {}
             AppCommand::Quit => self.shutdown_all().await,
         }
     }

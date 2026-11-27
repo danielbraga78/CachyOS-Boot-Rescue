@@ -24,7 +24,7 @@ pub use app::App;
 pub use commands::AppCommand;
 pub use events::AppEvent;
 pub use model::{AppModel, MountStage, OpId, OpKind};
-pub use reducer::reduce;
+pub use reducer::{apply_transaction_review_command, reduce};
 pub use state::{AppState, OperationState, SharedData};
 
 /// Executa a aplicação principal.

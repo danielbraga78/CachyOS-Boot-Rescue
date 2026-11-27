@@ -94,6 +94,7 @@ fn draw_footer(f: &mut Frame, app: &AppModel, area: Rect) {
         crate::app::AppState::Discovery => default_bindings::discovery(),
         crate::app::AppState::InstallSelect => default_bindings::install_select(),
         crate::app::AppState::MountReview => default_bindings::mount_review(),
+        crate::app::AppState::TransactionReview { .. } => default_bindings::transaction_review(),
         crate::app::AppState::MountProgress { .. } => default_bindings::mount_progress(),
         crate::app::AppState::ChrootActive => default_bindings::chroot_active(),
         crate::app::AppState::Diagnostic => default_bindings::diagnostic(),

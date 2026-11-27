@@ -1,5 +1,7 @@
 //! Operations modules for async execution.
 
+#[path = "../backup.rs"]
+pub mod backup;
 pub mod chroot;
 pub mod discovery;
 pub mod mount;

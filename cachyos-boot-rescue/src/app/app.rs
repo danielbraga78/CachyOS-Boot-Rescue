@@ -157,6 +157,11 @@ impl App {
     }
 
     async fn apply_command(&mut self, command: AppCommand) -> crate::error::Result<()> {
+        if crate::app::apply_transaction_review_command(&mut self.model, &command) {
+            self.current_screen = screen_for_state(&self.model.state);
+            return Ok(());
+        }
+
         match &command {
             AppCommand::RunDiscovery => {
                 self.model.state = AppState::Discovery;

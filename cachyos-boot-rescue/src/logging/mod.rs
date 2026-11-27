@@ -27,6 +27,7 @@ use tracing_subscriber::{Layer, Registry};
 use uuid::Uuid;
 
 static LOGGING_INSTANCE: OnceLock<LoggingInstance> = OnceLock::new();
+static FALLBACK_SANITIZER: OnceLock<Sanitizer> = OnceLock::new();
 
 /// Identificador único de sessão de logging.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -312,6 +313,18 @@ pub struct Sanitizer {
 impl Sanitizer {
     /// Cria um novo sanitizador com configuração padrão.
     pub fn new(config: &LoggingConfig) -> Result<Self> {
+        Self::with_settings(
+            &config.extra_sanitize_patterns,
+            config.mask_usernames,
+            config.mask_machine_ids,
+        )
+    }
+
+    fn with_settings(
+        extra_sanitize_patterns: &[String],
+        mask_usernames: bool,
+        mask_machine_ids: bool,
+    ) -> Result<Self> {
         let mut patterns = Vec::new();
 
         // Padrões padrão para segredos comuns
@@ -340,7 +353,7 @@ impl Sanitizer {
         }
 
         // Padrões extras do usuário
-        for pattern in &config.extra_sanitize_patterns {
+        for pattern in extra_sanitize_patterns {
             patterns.push(Regex::new(pattern).map_err(|e| {
                 Error::internal_with_source(
                     format!("Falha ao compilar regex de sanitização extra: {pattern}"),
@@ -351,8 +364,8 @@ impl Sanitizer {
 
         Ok(Self {
             patterns,
-            mask_usernames: config.mask_usernames,
-            mask_machine_ids: config.mask_machine_ids,
+            mask_usernames,
+            mask_machine_ids,
         })
     }
 
@@ -951,7 +964,12 @@ pub fn sanitize_output(input: &str) -> String {
     if let Some(instance) = current_logging() {
         instance.sanitizer.sanitize(input)
     } else {
-        input.to_string()
+        FALLBACK_SANITIZER
+            .get_or_init(|| {
+                Sanitizer::with_settings(&[], true, true)
+                    .expect("os padrões padrão de sanitização são invariantes e devem compilar")
+            })
+            .sanitize(input)
     }
 }
 

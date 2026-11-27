@@ -3,6 +3,39 @@
 use crate::app::state::{AppState, OperationState};
 use crate::app::{AppCommand, AppEvent, AppModel, OpId, OpKind};
 
+/// Aplica comandos puramente locais da revisão de transação.
+pub fn apply_transaction_review_command(model: &mut AppModel, command: &AppCommand) -> bool {
+    match command {
+        AppCommand::ShowTransactionReview { plan } => {
+            model.shared.repair_plan = Some(plan.clone());
+            model.shared.confirmed_repair_plan = None;
+            model.state = AppState::TransactionReview {
+                return_to: Box::new(model.state.clone()),
+            };
+        }
+        AppCommand::ConfirmTransaction => {
+            let AppState::TransactionReview { return_to } = &model.state else {
+                return false;
+            };
+            let Some(plan) = model.shared.repair_plan.take() else {
+                return false;
+            };
+            model.shared.confirmed_repair_plan = Some(plan);
+            model.state = (**return_to).clone();
+        }
+        AppCommand::CancelTransaction => {
+            let AppState::TransactionReview { return_to } = &model.state else {
+                return false;
+            };
+            model.shared.repair_plan = None;
+            model.shared.confirmed_repair_plan = None;
+            model.state = (**return_to).clone();
+        }
+        _ => return false,
+    }
+    true
+}
+
 /// Reducer puro: recebe modelo e evento, retorna novo modelo e comandos a despachar.
 pub fn reduce(model: AppModel, event: AppEvent) -> (AppModel, Vec<AppCommand>) {
     let mut model = model;

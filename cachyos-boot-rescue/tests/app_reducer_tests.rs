@@ -1,9 +1,11 @@
 use cachyos_boot_rescue::app::{
-    AppEvent, AppModel, AppState, MountStage, OpId, OpKind, OperationState,
+    AppCommand, AppEvent, AppModel, AppState, MountStage, OpId, OpKind, OperationState,
+    apply_transaction_review_command,
 };
 use cachyos_boot_rescue::discovery::types::DiscoveryReport;
 use cachyos_boot_rescue::discovery::types::UefiState;
 use cachyos_boot_rescue::error::Error;
+use cachyos_boot_rescue::operations::backup::create_repair_plan;
 use cachyos_boot_rescue::storage::{MountPlan, MountSession};
 use chrono::Utc;
 use std::path::PathBuf;
@@ -150,4 +152,40 @@ fn test_mount_progress_keeps_operation_running_and_cancellable() {
         }
     ));
     assert!(matches!(model.state, AppState::MountProgress { .. }));
+}
+
+#[test]
+fn test_transaction_review_confirms_and_cancels_without_execution() {
+    let plan = create_repair_plan(
+        "Plano de teste".to_string(),
+        "Sem comandos reais".to_string(),
+        vec![],
+        vec![],
+    );
+    let mut model = AppModel::default();
+    assert!(apply_transaction_review_command(
+        &mut model,
+        &AppCommand::ShowTransactionReview { plan: plan.clone() }
+    ));
+    assert!(matches!(model.state, AppState::TransactionReview { .. }));
+    assert_eq!(model.shared.repair_plan.as_ref(), Some(&plan));
+
+    assert!(apply_transaction_review_command(
+        &mut model,
+        &AppCommand::ConfirmTransaction
+    ));
+    assert_eq!(model.state, AppState::Welcome);
+    assert_eq!(model.shared.confirmed_repair_plan.as_ref(), Some(&plan));
+
+    assert!(apply_transaction_review_command(
+        &mut model,
+        &AppCommand::ShowTransactionReview { plan: plan.clone() }
+    ));
+    assert!(apply_transaction_review_command(
+        &mut model,
+        &AppCommand::CancelTransaction
+    ));
+    assert_eq!(model.state, AppState::Welcome);
+    assert!(model.shared.repair_plan.is_none());
+    assert!(model.shared.confirmed_repair_plan.is_none());
 }

@@ -176,6 +176,19 @@ pub mod default_bindings {
         ]
     }
 
+    pub fn transaction_review() -> Vec<KeyBinding> {
+        vec![
+            KeyBinding {
+                key: "y".into(),
+                description: "Confirmar plano".into(),
+            },
+            KeyBinding {
+                key: "Esc".into(),
+                description: "Cancelar".into(),
+            },
+        ]
+    }
+
     pub fn mount_progress() -> Vec<KeyBinding> {
         vec![KeyBinding {
             key: "Esc".into(),

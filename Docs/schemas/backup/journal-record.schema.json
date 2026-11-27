@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cachyos-boot-rescue:schema:backup:journal-record",
+  "title": "Transaction Journal Record",
+  "description": "Registro JSONL durável de uma transição da transação da Fase 7.",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "type": "integer",
+      "const": 2
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "event_type": {
+      "enum": [
+        "plan_created",
+        "preflight_checked",
+        "backup_created",
+        "confirmation_requested",
+        "confirmation_given",
+        "step_started",
+        "step_applied",
+        "step_validation_failed",
+        "rollback_started",
+        "recovery_resumed",
+        "transaction_committed",
+        "transaction_rolled_back",
+        "transaction_failed"
+      ]
+    },
+    "state": {
+      "enum": [
+        "planned",
+        "preflight_passed",
+        "backed_up",
+        "awaiting_confirmation",
+        "applying",
+        "validating",
+        "committed",
+        "rolling_back",
+        "rolled_back",
+        "failed"
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "message": {
+      "type": "string"
+    },
+    "applied_step_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "format_version",
+    "sequence",
+    "session_id",
+    "event_type",
+    "state",
+    "timestamp",
+    "message",
+    "applied_step_ids"
+  ],
+  "additionalProperties": false
+}

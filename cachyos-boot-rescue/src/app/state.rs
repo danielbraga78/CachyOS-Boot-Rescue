@@ -5,6 +5,7 @@ use crate::chroot::ChrootManager;
 use crate::diagnostic::types::DiagnosticRun;
 use crate::discovery::types::DiscoveryReport;
 use crate::error::Error;
+use crate::operations::backup::RepairPlan;
 use crate::storage::MountPlan;
 use crate::storage::MountSession;
 
@@ -27,6 +28,8 @@ pub enum AppState {
     Diagnostic,
     /// Tela de logs e relatórios.
     LogsReport,
+    /// Revisão de um plano de reparo antes de qualquer execução.
+    TransactionReview { return_to: Box<AppState> },
     /// Tela de erro.
     Error { message: String },
     /// Encerramento ordenado da aplicação.
@@ -46,6 +49,10 @@ pub struct SharedData {
     pub chroot_manager: Option<ChrootManager>,
     /// Relatório de diagnóstico.
     pub diagnostic_report: Option<DiagnosticRun>,
+    /// Plano de reparo aguardando revisão.
+    pub repair_plan: Option<RepairPlan>,
+    /// Cópia exata do plano confirmado pelo usuário.
+    pub confirmed_repair_plan: Option<RepairPlan>,
     /// ID da sessão.
     pub session_id: String,
     /// Último erro ocorrido.

@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cachyos-boot-rescue:schema:backup:backup-manifest",
+  "title": "Backup Manifest",
+  "description": "Manifest persistido de um backup local da Fase 7.",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "type": "integer",
+      "const": 2
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "timestamp_seconds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "timestamp_nanos": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999999999
+    },
+    "backup_dir": {
+      "type": "string",
+      "description": "Raiz local que contém os artefatos e cópias do backup."
+    },
+    "files": {
+      "type": "object",
+      "description": "Registros indexados pelo caminho original afetado.",
+      "additionalProperties": {
+        "$ref": "#/$defs/fileRecord"
+      }
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "format_version",
+    "session_id",
+    "timestamp_seconds",
+    "timestamp_nanos",
+    "backup_dir",
+    "files",
+    "notes"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "fileOwner": {
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gid": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "uid",
+        "gid"
+      ],
+      "additionalProperties": false
+    },
+    "pathState": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "missing"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "file"
+            },
+            "hash": {
+              "type": "string",
+              "pattern": "^fnv1a64:[0-9a-f]{16}$"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "mode": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "owner": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/fileOwner"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "hash",
+            "size",
+            "mode",
+            "owner"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "directory"
+            },
+            "mode": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "owner": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/fileOwner"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "mode",
+            "owner"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "symlink"
+            },
+            "target": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "target"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "fileRecord": {
+      "type": "object",
+      "properties": {
+        "hash": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^fnv1a64:[0-9a-f]{16}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "perms": {
+          "type": "string",
+          "pattern": "^[0-7]+$"
+        },
+        "owner": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/fileOwner"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mtime": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "atime": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": [
+            "File",
+            "Directory",
+            "Symlink"
+          ]
+        },
+        "link_target": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "backup_relative_path": {
+          "type": "string",
+          "description": "Caminho relativo da cópia dentro da raiz do backup."
+        },
+        "existed_before": {
+          "type": "boolean"
+        },
+        "last_observed_state": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/pathState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "hash",
+        "size",
+        "perms",
+        "owner",
+        "mtime",
+        "atime",
+        "kind",
+        "link_target",
+        "backup_relative_path",
+        "existed_before",
+        "last_observed_state"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

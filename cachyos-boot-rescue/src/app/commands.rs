@@ -2,6 +2,7 @@
 
 use crate::app::model::OpId;
 use crate::diagnostic::types::DiagnosticConfig;
+use crate::operations::backup::RepairPlan;
 use std::path::PathBuf;
 
 /// Comandos que podem ser despachados para o TaskManager.
@@ -26,6 +27,12 @@ pub enum AppCommand {
     ExportReport { output_path: PathBuf },
     /// Sai da aplicação.
     Quit,
+    /// Abre revisão humana de um plano de reparo; não executa comandos.
+    ShowTransactionReview { plan: RepairPlan },
+    /// Confirma o plano atualmente exibido.
+    ConfirmTransaction,
+    /// Cancela a revisão sem autorizar operações.
+    CancelTransaction,
     /// Encerra o chroot atual sem encerrar a aplicação.
     LeaveChroot,
     /// Evento de redimensionamento do terminal.

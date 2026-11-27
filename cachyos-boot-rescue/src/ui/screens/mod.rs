@@ -8,6 +8,7 @@ pub mod install_select;
 pub mod logs;
 pub mod mount_progress;
 pub mod mount_review;
+pub mod transaction_review;
 pub mod welcome;
 
 pub use chroot::ChrootScreen;
@@ -18,6 +19,7 @@ pub use install_select::InstallSelectScreen;
 pub use logs::LogsScreen;
 pub use mount_progress::MountProgressScreen;
 pub use mount_review::MountReviewScreen;
+pub use transaction_review::TransactionReviewScreen;
 pub use welcome::WelcomeScreen;
 
 use crate::app::AppCommand;
@@ -89,6 +91,7 @@ pub fn screen_for_state(state: &AppState) -> Box<dyn Screen> {
         AppState::Discovery => Box::new(discovery::DiscoveryScreen::new()),
         AppState::InstallSelect => Box::new(install_select::InstallSelectScreen::new()),
         AppState::MountReview => Box::new(mount_review::MountReviewScreen::new()),
+        AppState::TransactionReview { .. } => Box::new(transaction_review::TransactionReviewScreen),
         AppState::MountProgress { .. } => Box::new(mount_progress::MountProgressScreen::new()),
         AppState::ChrootActive => Box::new(chroot::ChrootScreen::new()),
         AppState::Diagnostic => Box::new(DiagnosticScreen::new()),

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cachyos-boot-rescue:schema:backup:recovery-state",
+  "title": "Recovery State Marker",
+  "description": "Estado durável de recuperação da transação, gravado antes de mutações e reconciliado com o journal.",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "phase": {
+      "enum": [
+        "applying",
+        "rolling_back",
+        "rolled_back",
+        "failed",
+        "committed"
+      ]
+    },
+    "applied_step_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "format_version",
+    "session_id",
+    "phase",
+    "applied_step_ids",
+    "updated_at"
+  ],
+  "additionalProperties": false
+}

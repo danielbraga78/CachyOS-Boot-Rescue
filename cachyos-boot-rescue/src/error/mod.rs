@@ -243,6 +243,106 @@ impl Error {
         }
     }
 
+    /// Acrescenta contexto secundário sem substituir o erro principal.
+    ///
+    /// O tipo, a mensagem primária e a causa original são preservados; o
+    /// contexto adicional fica na mesma mensagem para permitir que a UI e os
+    /// logs mostrem uma falha dupla sem mascarar a causa inicial.
+    pub fn with_additional_context(self, additional: &[String]) -> Self {
+        if additional.is_empty() {
+            return self;
+        }
+        let suffix = format!("; {}", additional.join("; "));
+        match self {
+            Self::Config {
+                mut message,
+                path,
+                source,
+            } => {
+                message.push_str(&suffix);
+                Self::Config {
+                    message,
+                    path,
+                    source,
+                }
+            }
+            Self::Validation { mut message, field } => {
+                message.push_str(&suffix);
+                Self::Validation { message, field }
+            }
+            Self::Io {
+                mut message,
+                path,
+                source,
+            } => {
+                message.push_str(&suffix);
+                Self::Io {
+                    message,
+                    path,
+                    source,
+                }
+            }
+            Self::Command {
+                command,
+                mut message,
+                exit_code,
+                stderr,
+            } => {
+                message.push_str(&suffix);
+                Self::Command {
+                    command,
+                    message,
+                    exit_code,
+                    stderr,
+                }
+            }
+            Self::Filesystem {
+                mut message,
+                path,
+                source,
+            } => {
+                message.push_str(&suffix);
+                Self::Filesystem {
+                    message,
+                    path,
+                    source,
+                }
+            }
+            Self::Detection {
+                mut message,
+                component,
+            } => {
+                message.push_str(&suffix);
+                Self::Detection { message, component }
+            }
+            Self::Unsupported {
+                mut message,
+                reason,
+            } => {
+                message.push_str(&suffix);
+                Self::Unsupported { message, reason }
+            }
+            Self::OperationBlocked { mut message } => {
+                message.push_str(&suffix);
+                Self::OperationBlocked { message }
+            }
+            Self::InvalidState {
+                mut message,
+                expected,
+            } => {
+                message.push_str(&suffix);
+                Self::InvalidState { message, expected }
+            }
+            Self::Internal {
+                mut message,
+                source,
+            } => {
+                message.push_str(&suffix);
+                Self::Internal { message, source }
+            }
+        }
+    }
+
     /// Retorna uma mensagem amigável para o usuário (sem stack trace).
     #[allow(dead_code)] // Para fases futuras
     pub fn user_message(&self) -> String {

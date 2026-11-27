@@ -1,71 +1,43 @@
 # CachyOS Boot Rescue
 
-Ferramenta em Rust para orientar o diagnóstico e a recuperação de inicialização Linux, com foco inicial em CachyOS e Arch Linux. O princípio central é identificar o sistema e apresentar evidências antes de qualquer operação que possa modificá-lo.
+Aplicação Rust para diagnosticar e recuperar problemas de inicialização Linux. O padrão é identificar o sistema e apresentar evidências antes de qualquer operação que possa modificá-lo.
 
-## Estado
+## Para começar
 
-- **Fase 1 — Fundação:** implementada e testada. Cargo package, módulos `error`, `config`, `cli`, `app`, configuração TOML, CLI, tratamento de erros, logging `tracing`.
-- **Fase 2 — Logging, sessões e relatórios:** implementada e testada. `tracing` + `tracing-subscriber` + `tracing-appender`, sessões com UUID, rotação diária, sanitização de segredos, exportação tar.gz sanitizada.
-- **Fase 3 — Descoberta somente leitura:** implementada e testada. `lsblk --json` parsing, enriquecimento `blkid`, identificação ESP, detecção Linux (montadas + metadados), detecção UEFI/BIOS, classificação filesystems, timeouts/limites de saída, busca recursiva, `removable`/`read_only` como `Option<bool>`, `fstab_content` protegido.
-- **Fase 4 — Montagem e Chroot:** implementada e testada. Parser puro fstab, MountPlan com dependências, MountSession com rollback, DeviceResolver, Btrfs subvolumes, LUKS detection, ChrootManager com pseudo-filesystems, execução comandos com timeout/sanitização, validação ambiente.
+Agentes: leia [`../AGENTS.md`](../AGENTS.md), [`ai/START_HERE.md`](ai/START_HERE.md) e o [status atual](ai/CURRENT_STATUS.md). Consulte o [mapa de documentação](ai/DOCUMENTATION_MAP.md) para localizar apenas os contratos relevantes à tarefa.
 
-O documento [CURRENT_STATUS](ai/CURRENT_STATUS.md) é a fonte de verdade para o estado verificado. O [plano de dez fases](planning/CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS.md) detalha o escopo e os prompts de execução.
+O status canônico registra as Fases 1–6 concluídas e a Fase 7 em andamento. Não confunda implementação, testes automatizados e compatibilidade em hardware real.
 
 ## Documentação
 
-| Conteúdo | Documento |
+| Assunto | Documento |
 |---|---|
-| Guia de entrada e regras de agentes | [START_HERE](ai/START_HERE.md) |
-| Estado atual | [CURRENT_STATUS](ai/CURRENT_STATUS.md) |
-| Contexto e decisões | [PROJECT_CONTEXT](ai/PROJECT_CONTEXT.md) |
-| Mapa por tarefa | [DOCUMENTATION_MAP](ai/DOCUMENTATION_MAP.md) |
-| Regras de desenvolvimento | [DEVELOPMENT_RULES](ai/DEVELOPMENT_RULES.md) |
-| Fluxo de trabalho | [TASK_WORKFLOW](ai/TASK_WORKFLOW.md) |
-| Plano em dez fases | [CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS](planning/CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS.md) |
-| Proposta histórica supersedida | [CACHYOS_BOOT_RESCUE_AI_DOCUMENTATION_PLAN](planning/CACHYOS_BOOT_RESCUE_AI_DOCUMENTATION_PLAN.md) |
+| Início e seleção de contexto | [`ai/START_HERE.md`](ai/START_HERE.md) |
+| Status verificado | [`ai/CURRENT_STATUS.md`](ai/CURRENT_STATUS.md) |
+| Decisões e limites | [`ai/PROJECT_CONTEXT.md`](ai/PROJECT_CONTEXT.md) |
+| Documentos por tarefa | [`ai/DOCUMENTATION_MAP.md`](ai/DOCUMENTATION_MAP.md) |
+| Regras Rust | [`ai/DEVELOPMENT_RULES.md`](ai/DEVELOPMENT_RULES.md) |
+| Fluxo de trabalho | [`ai/TASK_WORKFLOW.md`](ai/TASK_WORKFLOW.md) |
+| Roadmap e critérios de fase | [`planning/CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS.md`](planning/CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS.md) |
+| Interfaces e comportamento dos módulos | [`modules/`](modules/) |
+| Backup, transações e rollback | [`modules/backup.md`](modules/backup.md), [`safety/BACKUP_POLICY.md`](safety/BACKUP_POLICY.md), [`safety/ROLLBACK.md`](safety/ROLLBACK.md) |
+| Operações destrutivas | [`safety/DESTRUCTIVE_OPERATIONS.md`](safety/DESTRUCTIVE_OPERATIONS.md), [`architecture/PRIVILEGE_MODEL.md`](architecture/PRIVILEGE_MODEL.md) |
+| Tratamento de erros | [`architecture/ERROR_HANDLING.md`](architecture/ERROR_HANDLING.md) |
+| Schemas de backup | [`schemas/backup/`](schemas/backup/) |
+| Domínio Linux | [`domain/`](domain/) |
+| Testes e cobertura conhecida | [`testing/HARDWARE_MATRIX.md`](testing/HARDWARE_MATRIX.md) |
+| Referências upstream | [`../Sources/references/README.md`](../Sources/references/README.md) |
 
-As categorias `architecture/`, `domain/`, `modules/` e `testing/` organizam os contratos especializados existentes. Outras categorias citadas no plano permanecem planejadas até que seus documentos sejam criados.
+`Sources/` contém projetos e referências independentes; não copie seu código para este crate sem justificativa.
 
-## Uso e desenvolvimento
+## Build e testes
 
-O crate Rust permanece em `../cachyos-boot-rescue/`:
+Execute na raiz do repositório:
 
 ```bash
 cd cachyos-boot-rescue
 cargo build --locked
-cargo run -- --help
 cargo test --all-targets
 ```
 
-Pré-requisito documentado pelo crate: Rust 1.99.0 ou posterior. Para build de release e instalação local:
-
-```bash
-cargo build --release --locked
-cargo install --locked --path .
-```
-
-CLI básica:
-
-```bash
-cachyos-boot-rescue --help
-cachyos-boot-rescue --version
-cachyos-boot-rescue --config /caminho/config.toml --log-level debug
-```
-
-Configuração TOML opcional:
-
-```toml
-log_level = "info"
-data_dir = "~/.local/share/cachyos-boot-rescue"
-interface_mode = "cli"
-color = "auto"
-progress = true
-```
-
-Para as regras de segurança operacional, consulte o `AGENTS.md` da raiz do repositório. Esta documentação não autoriza operações destrutivas nem altera o status de uma fase.
-
-## Contribuição
-
-Consulte [`ai/DEVELOPMENT_RULES.md`](ai/DEVELOPMENT_RULES.md) e [`ai/TASK_WORKFLOW.md`](ai/TASK_WORKFLOW.md) antes de propor alterações. Use branches específicas para tarefas e mensagens de commit descritivas. Não publique releases nem submeta pacotes AUR automaticamente.
-
-Licença declarada no manifesto atual: MIT OR Apache-2.0. Confirme o estado do repositório antes de distribuir.
+As verificações adicionais (`cargo fmt` e `cargo clippy`) e regras de segurança estão em [`ai/DEVELOPMENT_RULES.md`](ai/DEVELOPMENT_RULES.md) e [`../AGENTS.md`](../AGENTS.md).

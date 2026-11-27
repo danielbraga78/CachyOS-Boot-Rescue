@@ -23,3 +23,10 @@ pub mod storage;
 pub mod ui;
 
 pub use crate::error::{Error, Result};
+pub use crate::operations::backup::{
+    BACKUP_FORMAT_VERSION, BackupEntryKind, BackupInfo, BackupManifest, BackupRetentionPolicy,
+    FileOwner, JournalRecord, PathState, Precondition, PreflightRequirement, RecoveredTransaction,
+    RepairPlan, RepairStep, RiskLevel, RollbackInstruction, RollbackResult, StepValidation,
+    Transaction, TransactionEvent, TransactionEventType, TransactionState, create_repair_plan,
+    evaluate_requirement, evaluate_validation, stable_hash_bytes, validate_repair_plan,
+};
