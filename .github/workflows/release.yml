@@ -27,33 +27,38 @@ jobs:
       image: archlinux:base-devel
     steps:
       - name: Install build tools
-        run: pacman -Syu --noconfirm --needed base-devel git rust rustfmt clippy namcap
+        run: pacman -Syu --noconfirm --needed base-devel git rustup namcap
 
       - name: Checkout
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.tag || github.ref_name }}
 
-      - name: Verify formatting
-        run: cargo fmt --check
-        working-directory: ${{ env.WORKING_DIRECTORY }}
-
-      - name: Run Clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
-        working-directory: ${{ env.WORKING_DIRECTORY }}
-
-      - name: Run tests
-        run: cargo test --all-targets --locked
-        working-directory: ${{ env.WORKING_DIRECTORY }}
-
-      - name: Build release binary
-        run: cargo build --release --locked
-        working-directory: ${{ env.WORKING_DIRECTORY }}
-
-      - name: Prepare unprivileged package builder
+      - name: Prepare unprivileged builder
         run: |
           useradd --create-home builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
+
+      - name: Install stable Rust toolchain
+        run: |
+          runuser -u builder -- rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          runuser -u builder -- rustup default stable
+
+      - name: Verify formatting
+        run: runuser -u builder -- cargo fmt --check
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+
+      - name: Run Clippy
+        run: runuser -u builder -- cargo clippy --all-targets --all-features -- -D warnings
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+
+      - name: Run tests
+        run: runuser -u builder -- cargo test --all-targets --locked
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+
+      - name: Build release binary
+        run: runuser -u builder -- cargo build --release --locked
+        working-directory: ${{ env.WORKING_DIRECTORY }}
 
       - name: Verify package metadata
         working-directory: ./packaging
