@@ -23,26 +23,26 @@ backup=()
 options=('!debug')
 install=
 # Source is an immutable GitHub tag archive, verified by sha256 below.
-source=("$pkgname-$pkgver.tar.gz::https://github.com/danielbraga78/CachyOS-Boot-Rescue/archive/refs/tags/source-v$pkgver-test.2.tar.gz")
+source=("$pkgname-$pkgver.tar.gz::https://github.com/danielbraga78/CachyOS-Boot-Rescue/archive/refs/tags/source-v$pkgver-test.2.1.tar.gz")
 noextract=()
-sha256sums=('4dd3ca264115f659f9e06a9420bd73b24e31bca24c09bb041cb794ddfe8e67fb')
+sha256sums=('cee76ff870680181c73e064eaeed2c7e0195d6bea70cb6dc2e1dbd6f29d8e106')
 sha512sums=()
 
 validpgpkeys=()
 
 build() {
-  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2/cachyos-boot-rescue"
+  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2.1/cachyos-boot-rescue"
   cargo build --release --locked
 }
 
 check() {
-  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2/cachyos-boot-rescue"
+  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2.1/cachyos-boot-rescue"
   cargo test --all-targets --locked
 }
 
 package() {
-  local crate_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2/cachyos-boot-rescue"
-  local root_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2"
+  local crate_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2.1/cachyos-boot-rescue"
+  local root_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2.1"
 
   # Binary in the standard executable path.
   install -Dm755 "$crate_dir/target/release/cachyos-boot-rescue" \

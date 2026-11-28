@@ -43,7 +43,7 @@ pré-remoção ou gatilhos systemd.
 | `depends` | `gcc-libs` | Binário vincula `libgcc_s.so.1` (ldd confirmado) |
 | `makedepends` | `cargo` `rust` | Necessários para compilar a partir da fonte |
 | `optdepends` | `grub`, `limine`, `mkinitcpio`, `efibootmgr` | Ferramentas de bootloader opcionais, detectadas em tempo de execução |
-| `source` | Tag-fonte imutável do GitHub (`source-v$pkgver-test.2`) | Fonte verificada por sha256 |
+| `source` | Tag-fonte imutável do GitHub (`source-v$pkgver-test.2.1`) | Fonte verificada por sha256 |
 
 ## Dependências
 
@@ -92,7 +92,7 @@ conforme configurado pelo operador.
 ## Build com dependências travadas
 
 - `cargo build --release --locked` usa as versões exatas de `Cargo.lock`.
-- O `PKGBUILD` usa fonte imutável (tag GitHub `source-v$pkgver-test.2`) com checksum
+- O `PKGBUILD` usa fonte imutável (tag GitHub `source-v$pkgver-test.2.1`) com checksum
   sha256 verificado.
 - `options=('!debug')` impede a geração/publicação do pacote separado `-debug`;
   o artefato de release contém o executável instalável.

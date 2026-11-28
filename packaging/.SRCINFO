@@ -14,7 +14,7 @@ pkgbase = cachyos-boot-rescue
 	optdepends = mkinitcpio: initramfs regeneration via mkinitcpio -P
 	optdepends = efibootmgr: EFI NVRAM entry inspection (read-only)
 	options = !debug
-	source = cachyos-boot-rescue-0.1.0.tar.gz::https://github.com/danielbraga78/CachyOS-Boot-Rescue/archive/refs/tags/source-v0.1.0-test.2.tar.gz
-	sha256sums = 4dd3ca264115f659f9e06a9420bd73b24e31bca24c09bb041cb794ddfe8e67fb
+	source = cachyos-boot-rescue-0.1.0.tar.gz::https://github.com/danielbraga78/CachyOS-Boot-Rescue/archive/refs/tags/source-v0.1.0-test.2.1.tar.gz
+	sha256sums = cee76ff870680181c73e064eaeed2c7e0195d6bea70cb6dc2e1dbd6f29d8e106
 
 pkgname = cachyos-boot-rescue
