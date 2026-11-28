@@ -117,11 +117,20 @@ sudo pacman -R cachyos-boot-rescue
 - [x] Pré-release de teste publicada no GitHub: [`v0.1.0-test.1`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.1)
 - [ ] AUR **não** publicado (pendente de decisão explícita do mantenedor)
 
+### Pré-release `v0.1.0-test.2`
+
+- [x] Tag-fonte `source-v0.1.0-test.2.1` fixada com SHA-256 verificado.
+- [x] Workflow de release passou: [46181720279](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46181720279).
+- [x] Pacote `cachyos-boot-rescue-0.1.0-3-x86_64.pkg.tar.zst` e checksums publicados.
+- [x] Pacote baixado, checksum conferido e `/usr/bin/cachyos-boot-rescue` confirmado.
+- [x] Split de pacote `-debug` desativado para evitar distribuir um artefato sem o executável.
+- [ ] Instalação em rootfs descartável e VM UEFI ainda pendentes para este candidato.
+
 ## Limitações conhecidas
 
 - `namcap` não aponta erros; os avisos de diretórios vazios, dependências
   implícitas e `gcc-libs` foram revisados e documentados.
-- A pré-release `v0.1.0-test.1` está publicada para testes; ela não atesta
+- A pré-release `v0.1.0-test.2` está publicada para testes; ela não atesta
   testes de VM nem compatibilidade real.
 - A validação de instalação/remoção foi executada em rootfs descartável com
   `fakeroot pacman`, não em VM UEFI completa.

@@ -139,6 +139,8 @@ Os artefatos em `packaging/` estão prontos para revisão futura no AUR:
   `/var/lib/` e `/var/log/` (intencionais), dependências implícitas
   `libgcc`/`glibc` e `gcc-libs` possivelmente desnecessário. `gcc-libs`
   permanece declarado porque o binário vincula `libgcc_s.so.1`.
+- A pré-release `v0.1.0-test.2` (`pkgrel=3`) passou pelo workflow de release,
+  incluindo `namcap`; o pacote e checksums estão publicados no GitHub.
 - `.SRCINFO` gerado e sincronizado com o `PKGBUILD`.
 - Fonte verificada por checksum de tag imutável.
 - Dependências mínimas e declaradas.

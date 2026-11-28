@@ -170,7 +170,7 @@ VM UEFI.
 ### Escopo executado
 
 1. **Metadados definidos:** `pkgname=cachyos-boot-rescue`, `pkgver=0.1.0`,
-   `pkgrel=2` (candidato de teste), `arch=('x86_64')`,
+   `pkgrel=3` (candidato de teste), `arch=('x86_64')`,
    `license=('MIT' 'Apache-2.0')`,
    mantenedor Daniel Braga <danielbragaalves0@gmail.com>,
    `url=https://github.com/danielbraga78/CachyOS-Boot-Rescue`.
@@ -180,8 +180,8 @@ VM UEFI.
    `optdepends=('grub' 'limine' 'mkinitcpio' 'efibootmgr')` (bootloaders
    opcionais, detectados em tempo de execução).
 
-3. **PKGBUILD:** `packaging/PKGBUILD` criado seguindo padrões Arch, com fonte
-   imutável (tag GitHub `source-v$pkgver-test.1`) verificada por sha256.
+3. **PKGBUILD:** `packaging/PKGBUILD` usa fonte imutável (tag GitHub
+   `source-v0.1.0-test.2.1`), verificada por sha256.
 
 4. **Build com dependências travadas:** `cargo build --release --locked`
    usado no PKGBUILD. Não há download dinâmico de dependências além de
@@ -211,8 +211,12 @@ VM UEFI.
 
 11. **LICENSE-MIT e LICENSE-APACHE** criados no crate (Cargo.toml já
     declarava `MIT OR Apache-2.0` mas não havia arquivos de texto de licença).
+12. **Correções da pré-release `v0.1.0-test.2`:** `lsblk` agora solicita
+    `LOG-SEC`/`PHY-SEC`, usa os nomes JSON correspondentes e não pede colunas
+    inválidas; a exportação TAR grava checksums válidos. O PKGBUILD desativa
+    o split `-debug`, para que a release publique somente o pacote instalável.
 
-### Validação registrada
+### Validação da pré-release anterior `v0.1.0-test.1` (`pkgrel=2`)
 
 - `.pkg.tar.zst` candidato gerado com `makepkg`:
   `cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst`.
@@ -238,6 +242,24 @@ VM UEFI.
 - Pré-release de teste publicada: [`v0.1.0-test.1`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.1),
   com pacote `.pkg.tar.zst` e checksums SHA-256/SHA-512.
 
+### Validação da pré-release atual `v0.1.0-test.2` (`pkgrel=3`)
+
+- Tag-fonte imutável `source-v0.1.0-test.2.1` publicada e verificada:
+  SHA-256 `cee76ff870680181c73e064eaeed2c7e0195d6bea70cb6dc2e1dbd6f29d8e106`.
+- `makepkg` gerou `cachyos-boot-rescue-0.1.0-3-x86_64.pkg.tar.zst`; a consulta
+  ao pacote confirmou `/usr/bin/cachyos-boot-rescue` e não gerou pacote
+  `-debug`.
+- CI de release passou integralmente (formatação, Clippy, testes, build,
+  metadados, `makepkg`, `namcap` e checksums):
+  [workflow run 46181720279](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46181720279).
+- Publicada como pré-release de teste:
+  [`v0.1.0-test.2`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.2).
+  Os assets incluem o pacote principal e checksums SHA-256/SHA-512; o pacote
+  não-debug foi baixado, o checksum conferido e os metadados/caminho do binário
+  inspecionados sem instalá-lo no host.
+- A validação de instalação em rootfs descartável e em VM UEFI **não foi
+  repetida** para este candidato.
+
 ### Limitações conhecidas
 
 - Publicação no AUR **não** realizada (pendente de decisão explícita do
@@ -246,8 +268,8 @@ VM UEFI.
   pendentes; os testes em rootfs descartável não os substituem.
 - Validação de instalação executada em rootfs descartável, não em VM UEFI
   completa.
-- A pré-release é somente para validação de teste; não certifica
-  compatibilidade em VM nem deve ser tratada como release estável.
+- A pré-release `v0.1.0-test.2` é somente para validação de teste; não
+  certifica compatibilidade em VM nem deve ser tratada como release estável.
 - `cargo deny check` e `cargo audit` foram executados na Fase 9; advisories
   permitidos documentados em `deny.toml`.
 
