@@ -16,7 +16,7 @@
 | 7 | Backup, transações e rollback | **Concluída** |
 | 8 | Reparadores GRUB, Limine e initramfs | **Concluída com ressalvas** |
 | 9 | Integração, segurança e compatibilidade | **Concluída** |
-| 10 | Empacotamento e releases | Planejada |
+| 10 | Empacotamento e releases | Em andamento — início da validação em VM |
 
 ### Fase 8 — conclusão com ressalvas
 
@@ -160,6 +160,96 @@ A Fase 9 adicionou uma suíte abrangente de testes de integração, segurança e
 - Testes de compatibilidade (VM, loop devices, boot real) são reportados como `untested`, nunca como aprovados, sem logs de execução reproduzível.
 - O modelo de ameaça da Fase 9 foi registrado em [`Docs/safety/THREAT_MODEL.md`](../safety/THREAT_MODEL.md).
 
-#### Próximo passo
+## Fase 10 — Empacotamento Pacman, releases e preparação para AUR
 
-Iniciar Fase 10 — Empacotamento Pacman, releases e preparação para AUR.
+Em andamento desde 28/11/2026. O mantenedor iniciou a etapa de validação em
+VM descartável; até este registro, nenhum cenário de VM foi executado ou
+aprovado. A validação anterior em rootfs descartável não substitui testes em
+VM UEFI.
+
+### Escopo executado
+
+1. **Metadados definidos:** `pkgname=cachyos-boot-rescue`, `pkgver=0.1.0`,
+   `pkgrel=2` (candidato de teste), `arch=('x86_64')`,
+   `license=('MIT' 'Apache-2.0')`,
+   mantenedor Daniel Braga <danielbragaalves0@gmail.com>,
+   `url=https://github.com/danielbraga78/CachyOS-Boot-Rescue`.
+
+2. **Auditoria de dependências:** `depends=('gcc-libs')` (binário vincula
+   `libgcc_s.so.1`, confirmado via `ldd`), `makedepends=('cargo' 'rust')`,
+   `optdepends=('grub' 'limine' 'mkinitcpio' 'efibootmgr')` (bootloaders
+   opcionais, detectados em tempo de execução).
+
+3. **PKGBUILD:** `packaging/PKGBUILD` criado seguindo padrões Arch, com fonte
+   imutável (tag GitHub `source-v$pkgver-test.1`) verificada por sha256.
+
+4. **Build reproduzível:** `cargo build --release --locked` usado no PKGBUILD.
+   Não há download dinâmico de dependências além de `Cargo.lock`.
+
+5. **Instalação FHS:** binário em `/usr/bin/`, licenças em
+   `/usr/share/licenses/`, documentação em `/usr/share/doc/`,
+   diretórios `/var/lib/` e `/var/log/` criados vazios (sem arquivos de log
+   no momento da instalação).
+
+6. **Sem `.install`:** todas as ações resolvidas pelos metadados do PKGBUILD;
+   nenhum script de pré/pós-instalação.
+
+7. **Sem operações mutáveis:** instalação e remoção não montam discos, não
+   alteram EFI/NVRAM, não executam reparos.
+
+8. **Workflow de release:** `.github/workflows/release.yml` criado
+   (build, teste, empacotamento, checksums SHA-256/SHA-512, release no
+   GitHub via tag `v*` ou `workflow_dispatch`).
+
+9. **Artefatos AUR preparados:** `packaging/` pronto para revisão futura,
+   sem publicação no AUR.
+
+10. **Documentação:** `Docs/development/PACKAGING.md`,
+    `Docs/development/RELEASES.md`, `Docs/README.md` e `README.md`
+    atualizados com instruções de instalação/atualização/remoção.
+
+11. **LICENSE-MIT e LICENSE-APACHE** criados no crate (Cargo.toml já
+    declarava `MIT OR Apache-2.0` mas não havia arquivos de texto de licença).
+
+### Validação registrada
+
+- `.pkg.tar.zst` candidato gerado com `makepkg`:
+  `cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst`.
+- Instalação, atualização (0.1.0-1 → 0.1.0-2) e remoção testadas com
+  `pacman -U` / `pacman -R` em rootfs descartável (`fakeroot`).
+- Binário funciona após instalação: `--version` → `cachyos-boot-rescue 0.1.0`.
+- Nenhum `/boot`, firmware EFI, dispositivo de disco ou `fstab` no rootfs
+  após instalação/remoção.
+- `cargo fmt --check` ✅
+- `cargo clippy --all-targets --all-features -- -D warnings` ✅
+- `cargo test --all-targets` ✅ (464 testes, 0 falhas)
+- `cargo build --locked` ✅
+- MSRV 1.99.0: `cargo +1.99.0 build --locked` ✅ e
+  `cargo +1.99.0 test --all-targets` ✅
+- `namcap packaging/PKGBUILD`: sem avisos.
+- `namcap` no pacote: avisos revisados para diretórios vazios intencionais
+  (`/var/lib/`, `/var/log/`) e dependências `libgcc`/`glibc` implicitamente
+  satisfeitas; sem erros reportados.
+
+### Limitações conhecidas
+
+- Publicação no AUR **não** realizada (pendente de decisão explícita do
+  mantenedor).
+- A validação em VM UEFI e os cenários mutáveis de reparo permanecem
+  pendentes; os testes em rootfs descartável não os substituem.
+- Validação de instalação executada em rootfs descartável, não em VM UEFI
+  completa.
+- A tag-fonte `source-v0.1.0-test.1` será usada para fixar e verificar o
+  tarball do candidato;
+  a pré-release de teste ainda não foi publicada.
+- `cargo deny check` e `cargo audit` foram executados na Fase 9; advisories
+  permitidos documentados em `deny.toml`.
+
+### Próximos passos
+
+- Executar e registrar os cenários de instalação, atualização e remoção em VM
+  Arch/CachyOS descartável, incluindo evidências de que discos, EFI e NVRAM
+  não são alterados.
+- Completar a validação do workflow de release e publicar a pré-release de
+  teste após o build CI. A publicação no AUR continua fora de escopo e não
+  autorizada.

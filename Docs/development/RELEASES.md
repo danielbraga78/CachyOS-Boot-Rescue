@@ -1,0 +1,124 @@
+# Releases — CachyOS Boot Rescue
+
+Este documento descreve o fluxo de release do CachyOS Boot Rescue, os
+artefatos gerados, as notas de versão e as limitações. Não é um guia de
+usuário; para instalação, consulte `Docs/README.md`.
+
+## Política de release
+
+- **Versão:** segue [SemVer](https://semver.org/) (`MAJOR.MINOR.PATCH`),
+  sincronizada com `cachyos-boot-rescue/Cargo.toml`.
+- **Release Arch:** `pkgrel` começa em `1` e é incrementado a cada
+  empacotamento da mesma versão upstream.
+- **Tags:** `v<versão>` para releases estáveis e `v<versão>-test.<n>` para
+  pré-releases de teste (ex: `v0.1.0-test.1`).
+- **Disponibilização:** pacote `.pkg.tar.zst` via release no GitHub.
+- **AUR:** preparados os artefatos, mas a publicação no AUR permanece manual
+  e não é automatizada.
+
+## Gatilhos de release
+
+O workflow `.github/workflows/release.yml` é disparado por:
+
+1. **Push de tag** (`refs/tags/v*`): build, teste, empacotamento e release
+   automática no GitHub.
+2. **`workflow_dispatch`**: release manual sob demanda, informando a tag.
+   Tags com hífen são publicadas como pré-releases.
+
+## Artefatos de release
+
+Cada release gera:
+
+| Arquivo | Descrição |
+|---------|-----------|
+| `cachyos-boot-rescue-<ver>-<rel>-x86_64.pkg.tar.zst` | Pacote Arch instalável |
+| `*.pkg.tar.zst.sha256` | Checksum SHA-256 do pacote |
+| `*.pkg.tar.zst.sha512` | Checksum SHA-512 do pacote |
+| `checksums.sha256` | Agregado de todos os SHA-256 |
+| `checksums.sha512` | Agregado de todos os SHA-512 |
+
+O pacote inclui:
+
+- Binário: `/usr/bin/cachyos-boot-rescue`
+- Licenças: `/usr/share/licenses/cachyos-boot-rescue/`
+- Documentação: `/usr/share/doc/cachyos-boot-rescue/`
+- Diretórios de dados/log: `/var/lib/cachyos-boot-rescue/`,
+  `/var/log/cachyos-boot-rescue/` (vazios)
+
+## Notas de versão
+
+As notas de versão são geradas automaticamente pelo GitHub
+(`generate_release_notes: true`) a partir dos commits e pull requests desde
+a tag anterior. Elas incluem:
+
+- Lista de alterações (changelog automático).
+- Instruções de instalação (`sudo pacman -U arquivo.pkg.tar.zst`).
+- Instruções de remoção (`sudo pacman -R cachyos-boot-rescue`).
+- Instruções de atualização (instalar o novo `.pkg.tar.zst` sobre o antigo).
+- Dependências (`gcc-libs` obrigatório; `grub`, `limine`, `mkinitcpio`,
+  `efibootmgr` opcionais).
+- Limitações conhecidas (consulte
+  `Docs/ai/CURRENT_STATUS.md` e `Docs/testing/HARDWARE_MATRIX.md`).
+
+## Exemplo de notas de versão (modelo)
+
+```
+# CachyOS Boot Rescue 0.1.0-test.1
+
+## Instalação
+
+```bash
+sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst
+```
+
+## Atualização
+
+```bash
+sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst
+```
+
+## Remoção
+
+```bash
+sudo pacman -R cachyos-boot-rescue
+```
+
+## Dependências
+
+- Obrigatório: `gcc-libs`
+- Opcional: `grub`, `limine`, `mkinitcpio`, `efibootmgr`
+
+## Limitações
+
+- Reparos de boot (GRUB, Limine, initramfs) não foram validados em VM UEFI
+  descartável nem em hardware real.
+- `namcap` executado: o PKGBUILD não gerou avisos; o pacote gerou avisos
+  sobre diretórios vazios intencionais e dependências `libgcc`/`glibc`
+  implicitamente satisfeitas.
+- Publicação no AUR não realizada (pendente de decisão do mantenedor).
+```
+
+## Checklist de release
+
+- [ ] Tag `v0.1.0-test.1` criada no repositório
+- [ ] CI passa: `cargo fmt --check`, `cargo clippy`, `cargo test`, `cargo build --locked`
+- [ ] MSRV 1.99.0 compatível (`cargo +1.99.0 build --locked` e `test`)
+- [ ] Pacote `.pkg.tar.zst` gerado com `makepkg`
+- [x] Executar `namcap` em `PKGBUILD` e pacote; revisar e documentar os avisos
+- [ ] Checksums `.sha256` e `.sha512` gerados
+- [ ] Instalação/remoção testada em rootfs descartável com pacman
+- [ ] Binário funciona após instalação (`--version`, `--help`)
+- [ ] Nenhuma alteração de disco, EFI ou NVRAM durante instalação/remoção
+- [ ] `Docs/ai/CURRENT_STATUS.md` atualizado com evidências
+- [ ] `CHANGELOG` atualizado
+- [ ] Pré-release de teste publicada no GitHub
+- [ ] AUR **não** publicado (pendente de decisão explícita do mantenedor)
+
+## Limitações conhecidas
+
+- `namcap` não aponta erros; os avisos de diretórios vazios e dependências
+  implícitas foram revisados e documentados.
+- A validação de instalação/remoção foi executada em rootfs descartável com
+  `fakeroot pacman`, não em VM UEFI completa.
+- Nenhuma publicação no AUR foi realizada.
+- Nenhuma assinatura de pacotes nem repositório próprio neste escopo.

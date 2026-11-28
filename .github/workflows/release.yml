@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. v0.1.0)'
+        required: true
+        default: ''
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+  WORKING_DIRECTORY: ./cachyos-boot-rescue
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, test, package and release
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Install build tools
+        run: pacman -Syu --noconfirm --needed base-devel git rust
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref_name }}
+
+      - name: Verify formatting
+        run: cargo fmt --check
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+
+      - name: Run tests
+        run: cargo test --all-targets --locked
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+
+      - name: Build release binary
+        run: cargo build --release --locked
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+
+      - name: Prepare unprivileged package builder
+        run: |
+          useradd --create-home builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+
+      - name: Build Arch package (.pkg.tar.zst)
+        working-directory: ./packaging
+        run: |
+          runuser -u builder -- makepkg --cleanbuild --noconfirm --nodeps
+
+      - name: Generate checksums
+        working-directory: ./packaging
+        run: |
+          for pkg in *.pkg.tar.zst; do
+            sha256sum "$pkg" > "${pkg}.sha256"
+            sha512sum "$pkg" > "${pkg}.sha512"
+          done
+          cat *.sha256 > checksums.sha256
+          cat *.sha512 > checksums.sha512
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: |
+            packaging/*.pkg.tar.zst
+            packaging/*.sha256
+            packaging/*.sha512
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.event.inputs.tag || github.ref_name, '-') }}

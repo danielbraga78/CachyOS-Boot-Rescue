@@ -19,6 +19,13 @@ graphify-out/
 Sources/cachy-chroot/target/
 **/target/
 
+# Arch package build artifacts
+/packaging/src/
+/packaging/pkg/
+/packaging/*.pkg.tar.zst
+/packaging/*.pkg.tar.zst.*
+/packaging/checksums.sha*
+
 # -----------------------------------------------------------------------------
 # IDE / Editor configurations
 # -----------------------------------------------------------------------------

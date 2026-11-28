@@ -22,12 +22,15 @@ The tool does **not** promise that a detected setup is repairable or that a repa
 
 ## Project status
 
-The project is under active development. Phases 1–9 are recorded as complete, while packaging and releases are still planned. That milestone does not mean every boot layout or repair has been validated:
+The project is under active development. Phases 1–9 are recorded as complete,
+and Phase 10 packaging is in progress. This test package is intended for
+disposable VM validation; it is not a stable release. That milestone does not
+mean every boot layout or repair has been validated:
 
 - GRUB/Limine repair execution and actual boot have **not** been tested in a disposable UEFI VM or on physical hardware.
 - Filesystem-image tests requiring loop devices and privileged mounts have **not** been run.
 - Some repair-plan combinations remain limited; see the [current status](Docs/ai/CURRENT_STATUS.md) and [compatibility matrix](Docs/testing/HARDWARE_MATRIX.md).
-- There is no published package or release yet. Do not use this project as the only recovery path for important systems.
+- Do not use this project as the only recovery path for important systems.
 
 ## Build and inspect
 
@@ -46,7 +49,39 @@ Run the test suite from the crate directory:
 cargo test --all-targets
 ```
 
-Further development checks are listed in [`AGENTS.md`](AGENTS.md). There is no supported installation package or stable release at this time.
+Further development checks are listed in [`AGENTS.md`](AGENTS.md).
+
+## Installation via Arch package
+
+The test candidate is distributed as an Arch Linux package (`.pkg.tar.zst`),
+installable with `pacman -U`. It is a pre-release for disposable VM testing,
+not a stable release. Installing or removing the package does not modify
+disks, EFI, NVRAM, or perform boot repairs.
+
+```bash
+# Install
+sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst
+
+# Upgrade
+sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst
+
+# Remove
+sudo pacman -R cachyos-boot-rescue
+
+# Verify the binary works
+cachyos-boot-rescue --version
+```
+
+Dependencies:
+
+- Required: `gcc-libs` (part of the base Arch/CachyOS system).
+- Optional (detected at runtime): `grub`, `limine`, `mkinitcpio`,
+  `efibootmgr`.
+
+See [`Docs/development/PACKAGING.md`](Docs/development/PACKAGING.md) and
+[`Docs/development/RELEASES.md`](Docs/development/RELEASES.md) for packaging
+details, and [`Docs/README.md`](Docs/README.md) for the documentation index.
+
 
 ## Safety first
 
