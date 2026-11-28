@@ -80,15 +80,8 @@ build/
 # -----------------------------------------------------------------------------
 # AI Agent / LLM specific exclusions
 # -----------------------------------------------------------------------------
-# OpenCode local state; keep shareable project config and agent definitions
+# OpenCode local state
 .opencode/
-.opencode/**/*
-!.opencode/
-.opencode/*
-!.opencode/opencode.json
-!.opencode/agents/
-.opencode/agents/*
-!.opencode/agents/*.md
 
 # opencode skills lock file (local skill installations)
 skills-lock.json

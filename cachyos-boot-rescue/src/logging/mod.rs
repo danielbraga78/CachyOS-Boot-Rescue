@@ -310,6 +310,20 @@ pub struct Sanitizer {
     mask_machine_ids: bool,
 }
 
+/// Redact o valor de um parâmetro `--key-file`, preservando a flag e
+/// mascarando somente o caminho do ficheiro de chave. Extração da lógica
+/// repetida nas duas ramificações de substituição de `Sanitizer::sanitize`.
+fn redact_key_file(m: &str) -> String {
+    if let Some(pos) = m.find("--key-file") {
+        let prefix = &m[..pos + "--key-file".len()];
+        if m[pos + "--key-file".len()..].starts_with('=') {
+            return format!("{prefix}=***REDACTED***");
+        }
+        return format!("{prefix} ***REDACTED***");
+    }
+    m.to_string()
+}
+
 impl Sanitizer {
     /// Cria um novo sanitizador com configuração padrão.
     pub fn new(config: &LoggingConfig) -> Result<Self> {
@@ -331,6 +345,11 @@ impl Sanitizer {
         let default_patterns = [
             // Senhas em formato key=value ou key: value
             r#"(?i)(password|passwd|pwd|secret|token|key|api[_-]?(key|token)|auth[_-]?(token|key))\s*[:=]\s*["']?([^"'\s]+)["']?"#,
+            // Caminho fornecido a --key-file em cryptsetup ou outras ferramentas.
+            // Aceita: --key-file=valor, --key-file valor, --key-file="valor com espaços",
+            // --key-file='valor com espaços'. O valor completo (incluindo aspas e espaços)
+            // é capturado para ser totalmente redigido por redact_key_file.
+            r#"(?i)(--key-file(?:=|\s+))("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^"'\s]+)"#,
             // Chaves SSH/GPG privadas
             r#"-----BEGIN (RSA|DSA|EC|OPENSSH|PGP) PRIVATE KEY-----[\s\S]*?-----END (RSA|DSA|EC|OPENSSH|PGP) PRIVATE KEY-----"#,
             // Material LUKS (passphrases, keys) - aceita luksPassphrase como palavra única ou luks passphrase
@@ -387,6 +406,10 @@ impl Sanitizer {
                 .replace_all(&result, |caps: &regex::Captures| {
                     let m = caps.get(0).unwrap().as_str();
 
+                    if m.contains("--key-file") {
+                        return redact_key_file(m);
+                    }
+
                     // Se o match contém = ou :, preserva o prefixo (chave=)
                     if m.contains('=') || m.contains(':') {
                         if let Some(eq_pos) = m.find('=') {
@@ -417,6 +440,10 @@ impl Sanitizer {
                 result = pattern
                     .replace_all(&result, |caps: &regex::Captures| {
                         let m = caps.get(0).unwrap().as_str();
+
+                        if m.contains("--key-file") {
+                            return redact_key_file(m);
+                        }
 
                         if m.contains('=') || m.contains(':') {
                             if let Some(eq_pos) = m.find('=') {
@@ -1068,6 +1095,18 @@ mod tests {
     }
 
     #[test]
+    fn test_sanitizer_luks_key_file() {
+        let config = LoggingConfig::default();
+        let sanitizer = Sanitizer::new(&config).unwrap();
+
+        let input = "cryptsetup luksOpen /dev/sda1 cryptroot --key-file /root/keyfile";
+        let output = sanitizer.sanitize(input);
+        assert!(output.contains("--key-file"));
+        assert!(output.contains("***REDACTED***"));
+        assert!(!output.contains("/root/keyfile"));
+    }
+
+    #[test]
     fn test_sanitizer_env_var() {
         let config = LoggingConfig::default();
         let sanitizer = Sanitizer::new(&config).unwrap();
@@ -1255,5 +1294,51 @@ mod tests {
         let deserialized: SessionReport = serde_json::from_str(&json).unwrap();
         assert_eq!(deserialized.events.len(), 1);
         assert_eq!(deserialized.events[0].message, "msg");
+    }
+
+    #[test]
+    fn test_sanitizer_key_file_forms() {
+        let config = LoggingConfig::default();
+        let sanitizer = Sanitizer::new(&config).unwrap();
+
+        // --key-file=/root/keyfile (forma com '=')
+        let output =
+            sanitizer.sanitize("cryptsetup luksOpen /dev/sda1 cryptroot --key-file=/root/keyfile");
+        assert!(!output.contains("/root/keyfile"));
+        assert!(output.contains("--key-file=***REDACTED***"));
+
+        // --key-file /root/keyfile (forma com espaço)
+        let output =
+            sanitizer.sanitize("cryptsetup luksOpen /dev/sda1 cryptroot --key-file /root/keyfile");
+        assert!(!output.contains("/root/keyfile"));
+        assert!(output.contains("--key-file ***REDACTED***"));
+    }
+
+    #[test]
+    fn test_sanitizer_key_file_quoted_with_spaces() {
+        let config = LoggingConfig::default();
+        let sanitizer = Sanitizer::new(&config).unwrap();
+
+        // --key-file="/caminho com espaços/chave" (aspas duplas com '=')
+        let output = sanitizer.sanitize(
+            "cryptsetup luksOpen /dev/sda1 cryptroot --key-file=\"/caminho com espaços/chave\"",
+        );
+        assert!(!output.contains("/caminho com espaços/chave"));
+        assert!(!output.contains("caminho com espaços"));
+        assert!(!output.contains("chave"));
+        assert!(output.contains("--key-file=***REDACTED***"));
+
+        // --key-file='/caminho com espaços/chave' (aspas simples com '=')
+        let output = sanitizer.sanitize(
+            "cryptsetup luksOpen /dev/sda1 cryptroot --key-file='/caminho com espaços/chave'",
+        );
+        assert!(!output.contains("/caminho com espaços/chave"));
+        assert!(!output.contains("caminho com espaços"));
+        assert!(!output.contains("chave"));
+        assert!(
+            output.contains("--key-file=***REDACTED***")
+                || output.contains("--key-file ***REDACTED***"),
+            "output deveria redigir --key-file: {output}"
+        );
     }
 }

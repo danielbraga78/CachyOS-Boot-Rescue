@@ -1,0 +1,51 @@
+name: Bug report
+description: Report a reproducible defect or unexpected behavior
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include passwords, tokens, personal data, raw device identifiers, filesystem UUIDs, or unredacted reports. Never reproduce a bug on a physical disk or production boot setup.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the issue and the impact.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the exact steps, using synthetic data or a disposable VM.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: CachyOS Boot Rescue version or commit
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS/distribution, kernel, firmware mode, bootloader, and filesystem, if relevant. Do not include UUIDs or serial numbers.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or error output
+      description: Review and redact the content before posting. Do not upload a full system report.
+      render: text
+    validations:
+      required: false

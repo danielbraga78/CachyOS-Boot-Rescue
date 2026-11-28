@@ -1,5 +1,22 @@
 # Matriz de Hardware e Compatibilidade
 
+## Atualização da Fase 9 — 28/11/2026
+
+| Cenário / garantia | Status | Evidência |
+|---|---|---|
+| Testes unitários e integração em temporários | `tested` | `cargo test --all-targets` passou com 464 testes (252 unitários + 21 integration_repair_tests + 17 failure_injection_tests + 22 safety_verification_tests + 152 outros alvos), 0 falhas. Nenhum disco real, ESP, `/boot`, `/efi`, `/etc`, NVRAM ou hardware físico é tocado. |
+| Sanitização de passwords, tokens, SSH keys, LUKS, MAC, UUID, URL credentials | `tested` | Testes sintéticos de logging cobrem passwords, passwd, tokens, API keys, SSH keys, LUKS keys, MAC addresses, UUIDs, URL credentials e combinações; prova que o valor secreto original desaparece (não apenas `contains("***")`). |
+| GRUB, Limine e initramfs em fixtures | `tested` | Planos, rejeições e validações testados em diretórios temporários com caso de sucesso obrigatório. Overlapping paths corrigido na implementação (`validate_repair_plan` permite hierarquia pai/filho e rejeita apenas duplicatas exatas); aplicação real (mutação) não executada (requer root/VM). |
+| Dual boot preservando artefatos Windows | `tested` | Plano criado com sucesso; asserções verificam exclusão de `EFI/Microsoft` e `EFI/BOOT/BOOTX64.EFI` dos affected_paths e dos arquivos físicos do chroot; boot real não executado. |
+| Falha de transação e recuperação | `tested` | Fixtures temporárias cobrem confirmação, backup, locks, rollback, journal, recovery, truncation, concurrent modification e preservação de `failed_paths`. |
+| Injeção de falhas (ESP sem espaço, UUID ausente, mountpoint ocupado, EFI não montada, config inválida, ferramenta ausente, timeout real, interrupção, modificação concorrente, recovery state corrompido, journal truncado) | `tested` | 17 testes de injeção de falhas cobrindo todos os cenários; timeout prova interrupção real com `with_command_timeout`. |
+| Sanitização de relatórios (passwords, tokens, SSH keys, LUKS, MAC, UUID, URL credentials) | `tested` | Testes sintéticos cobrem todos os padrões; lógica de `--key-file` extraída e testada nas duas formas (`=` e espaço). |
+| Diagnóstico somente leitura (hash e mtime antes/depois) | `tested` | Fixture temporária compara hash e mtime antes e depois do diagnóstico; nenhum arquivo alterado. |
+| Imagem de filesystem ext4/btrfs/vfat/LUKS | `untested` | Não há harness raiz seguro disponível neste ambiente. |
+| VM UEFI com GRUB/Limine | `untested` | Nenhuma VM/QEMU/OVMF foi criada ou testada. |
+| Boot real CachyOS/dual boot | `untested` | Não usar hardware físico ou discos reais. |
+| Auditoria `cargo audit` / `cargo deny` | `tested` | `cargo deny check` executado: advisories/bans/licenses/sources OK (exit 0). `cargo audit` executado: 4 advisories permitidas (paste RUSTSEC-2024-0436; lru RUSTSEC-2026-0002/0253), exit 0, documentado em `deny.toml`. |
+
 ## Visão Geral
 
 Esta documenta os cenários de hardware testados, suportados e conhecidos para o CachyOS Boot Rescue. A Fase 3 foca em **descoberta somente leitura** - todos os testes usam fixtures JSON sintéticos, **nunca hardware real**.

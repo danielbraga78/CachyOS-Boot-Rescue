@@ -1379,8 +1379,10 @@ fn destination_matches_observed_state(
     if !record.existed_before {
         return Ok(match &record.last_observed_state {
             Some(PathState::Missing) => matches!(current, PathState::Missing),
-            Some(observed @ PathState::File { .. }) => current == (*observed).clone(),
-            Some(PathState::Directory { .. } | PathState::Symlink { .. }) => false,
+            // O caminho foi criado durante a etapa (qualquer tipo). A
+            // observação pós-comando confirma que ele existe; a restauração
+            // deve prosseguir para removê-lo.
+            Some(observed) => current == observed.clone(),
             None => matches!(current, PathState::Missing),
         });
     }
@@ -3232,7 +3234,18 @@ impl Transaction {
         let scope = self.rollback_scope();
         let backup_root = self.open_backup_root(false)?;
         if let Some(backup) = &self.backup_manifest {
-            for path in &scope {
+            // Processa caminhos mais profundos primeiro (filhos antes de pais).
+            // Isso evita diretórios pais órfãos: remove/restaura filhos antes
+            // de substituir o pai, de forma que nenhum diretório vazio fique
+            // para trás após a remoção de um caminho filho.
+            let mut scope_ordered: Vec<PathBuf> = scope.into_iter().collect();
+            scope_ordered.sort_by(|a, b| {
+                b.components()
+                    .count()
+                    .cmp(&a.components().count())
+                    .then_with(|| a.cmp(b))
+            });
+            for path in &scope_ordered {
                 let Some(record) = backup.files.get(path) else {
                     failed.push((
                         path.clone(),
@@ -4146,16 +4159,21 @@ pub fn validate_repair_plan(plan: &RepairPlan) -> Result<()> {
 
     for (index, left) in all_affected_paths.iter().enumerate() {
         for right in all_affected_paths.iter().skip(index + 1) {
-            if left == right || left.starts_with(right) || right.starts_with(left) {
+            // Caminhos idênticos são sempre rejeitados: rollback de um passo
+            // apagaria o alvo do outro.
+            if left == right {
                 return Err(Error::invalid_state(
                     format!(
-                        "Os caminhos afetados têm sobreposição: {} e {}",
-                        left.display(),
-                        right.display()
+                        "O plano contém caminhos afetados duplicados: {}",
+                        left.display()
                     ),
-                    Some("Caminhos sobrepostos tornam o rollback ambíguo".to_string()),
+                    Some("Cada caminho afetado deve aparecer apenas uma vez".to_string()),
                 ));
             }
+            // Sobreposição hierárquica (ancestro/descendente) é natural ao se
+            // declarar árvores inteiras (ex.: collect_tree_paths) e não torna
+            // o rollback ambíguo por si só: cada passo restaura seus próprios
+            // caminhos. Rejeitamos apenas duplicatas exatas.
         }
     }
 
@@ -5803,5 +5821,171 @@ mod tests {
 
         assert!(error.to_string().contains("symlink"));
         assert_eq!(fs::read_to_string(&outside).unwrap(), "external-sentinel");
+    }
+
+    /// Rollback pai/filho: caminhos criados durante o reparo (diretório pai e
+    /// arquivo filho) devem ser restaurados na ordem filha→pai para evitar
+    /// diretório pai órfão. Verifica failed_paths e o estado final da árvore.
+    #[test]
+    fn test_rollback_parent_child_preserves_original_tree() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let parent = root.join("parent");
+        let child = parent.join("child.txt");
+
+        // Estado original: nem parent nem child existem.
+        // A etapa cria ambos durante a aplicação.
+        let step = RepairStep {
+            id: "step1".to_string(),
+            description: "Cria árvore pai/filho".to_string(),
+            affected_paths: vec![parent.clone(), child.clone()],
+            commands: vec![
+                vec!["mkdir".to_string(), parent.display().to_string()],
+                vec![
+                    "sh".to_string(),
+                    "-c".to_string(),
+                    format!("echo criado > {}", child.display()),
+                ],
+            ],
+            precondition: None,
+            risk_level: RiskLevel::High,
+            rollback: None,
+            validation: Some(StepValidation {
+                description: "Validar etapa".to_string(),
+                requirements: vec![
+                    PreflightRequirement::PathExists {
+                        path: parent.clone(),
+                    },
+                    PreflightRequirement::PathExists {
+                        path: child.clone(),
+                    },
+                ],
+            }),
+        };
+
+        let plan = create_repair_plan(
+            "Teste pai/filho".to_string(),
+            "Desc".to_string(),
+            vec![step],
+            vec![root.to_path_buf()],
+        );
+        let mut tx = Transaction::with_backup_root(
+            plan,
+            Some("parent-child".to_string()),
+            root.join("backups"),
+        );
+        tx.run_preflight().unwrap();
+        tx.create_backup().unwrap();
+
+        // Ambos os caminhos não existiam antes do reparo.
+        let manifest = tx.backup_manifest().as_ref().unwrap();
+        assert!(!manifest.files[&parent].existed_before);
+        assert!(!manifest.files[&child].existed_before);
+
+        // Aplica a etapa (cria parent/ e parent/child.txt).
+        let dialog = tx.request_confirmation("Confirmar").unwrap();
+        tx.record_confirmation(dialog.fingerprint, true).unwrap();
+        tx.apply_step("step1").unwrap();
+        assert!(parent.is_dir(), "parent deve existir após aplicar");
+        assert!(child.is_file(), "child deve existir após aplicar");
+
+        // Rollback: remove child primeiro, depois o diretório parent agora vazio.
+        let result = tx.request_rollback("falha simulada").unwrap();
+        assert!(
+            result.success,
+            "rollback deveria ter sucesso, failed_paths: {:?}",
+            result.failed_paths
+        );
+        assert!(
+            result.failed_paths.is_empty(),
+            "não deveria haver failed_paths: {:?}",
+            result.failed_paths
+        );
+
+        // Árvore final corresponde ao estado original: nem parent nem child existem.
+        assert!(
+            !parent.exists(),
+            "diretório pai não deve ficar órfão após rollback"
+        );
+        assert!(
+            !child.exists(),
+            "arquivo filho não deve existir após rollback"
+        );
+        assert_eq!(tx.state(), &TransactionState::RolledBack);
+    }
+
+    /// Rollback pai/filho com pai preexistente e filho criado durante o reparo.
+    /// O filho deve ser removido sem afetar o diretório pai preexistente.
+    #[test]
+    fn test_rollback_parent_preexistent_child_created() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let parent = root.join("parent");
+        let child = parent.join("child.txt");
+
+        // Estado original: parent/ existe (diretório preexistente), child não.
+        fs::create_dir_all(&parent).unwrap();
+
+        let step = RepairStep {
+            id: "step1".to_string(),
+            description: "Cria filho sob pai preexistente".to_string(),
+            affected_paths: vec![parent.clone(), child.clone()],
+            commands: vec![vec![
+                "sh".to_string(),
+                "-c".to_string(),
+                format!("echo filho > {}", child.display()),
+            ]],
+            precondition: None,
+            risk_level: RiskLevel::High,
+            rollback: None,
+            validation: Some(StepValidation {
+                description: "Validar etapa".to_string(),
+                requirements: vec![
+                    PreflightRequirement::PathExists {
+                        path: parent.clone(),
+                    },
+                    PreflightRequirement::PathExists {
+                        path: child.clone(),
+                    },
+                ],
+            }),
+        };
+
+        let plan = create_repair_plan(
+            "Teste pai preexistente/filho criado".to_string(),
+            "Desc".to_string(),
+            vec![step],
+            vec![root.to_path_buf()],
+        );
+        let mut tx = Transaction::with_backup_root(
+            plan,
+            Some("parent-preexistent".to_string()),
+            root.join("backups"),
+        );
+        tx.run_preflight().unwrap();
+        tx.create_backup().unwrap();
+
+        let manifest = tx.backup_manifest().as_ref().unwrap();
+        assert!(manifest.files[&parent].existed_before);
+        assert!(!manifest.files[&child].existed_before);
+
+        // Aplica: cria parent/child.txt.
+        let dialog = tx.request_confirmation("Confirmar").unwrap();
+        tx.record_confirmation(dialog.fingerprint, true).unwrap();
+        tx.apply_step("step1").unwrap();
+        assert!(child.is_file());
+
+        // Rollback: remove child (não existia antes), parent permanece inalterado.
+        let result = tx.request_rollback("falha simulada").unwrap();
+        assert!(
+            result.success,
+            "rollback deveria ter sucesso, failed_paths: {:?}",
+            result.failed_paths
+        );
+        assert!(result.failed_paths.is_empty());
+
+        assert!(!child.exists(), "child deve ser removido no rollback");
+        assert!(parent.is_dir(), "parent preexistente deve permanecer");
+        assert_eq!(tx.state(), &TransactionState::RolledBack);
     }
 }

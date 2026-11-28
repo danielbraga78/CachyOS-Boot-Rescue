@@ -2,11 +2,11 @@
 name = "cachyos-boot-rescue"
 version = "0.1.0"
 edition = "2024"
-description = "CachyOS Boot Rescue - Diagnóstico e recuperação de inicialização Linux"
+description = "Read-first Linux boot diagnosis and recovery planning for CachyOS and Arch Linux"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/cachyos/cachyos-boot-rescue"
+repository = "https://github.com/danielbraga78/CachyOS-Boot-Rescue"
 readme = false
-keywords = ["boot", "rescue", "linux", "cachyos", "arch", "grub", "systemd-boot", "efi"]
+keywords = ["boot", "rescue", "linux", "cachyos", "arch"]
 categories = ["command-line-utilities", "system-tools"]
 
 # MSRV: 1.99.0 (versão estável atual no CI - 2026-10-15)
@@ -64,6 +64,7 @@ crossterm = "0.27"
 [dev-dependencies]
 tempfile = "3.8"
 predicates = "3.0"
+walkdir = "2.5"
 
 [profile.release]
 opt-level = 3

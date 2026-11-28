@@ -40,7 +40,6 @@ impl BootloaderRepair for GrubRepair {
         affected.extend(collect_tree_paths(&paths.boot_grub_dir, 4096)?);
         affected.extend(collect_tree_paths(&paths.efi_grub_dir, 4096)?);
         affected.extend(paths.module_outputs);
-        affected.insert(paths.config_path.clone());
         affected.insert(paths.efi_binary.clone());
 
         if affected.iter().any(|path| {

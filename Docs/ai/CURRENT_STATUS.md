@@ -15,7 +15,7 @@
 | 6 | Diagnóstico somente leitura de bootloaders | Concluída |
 | 7 | Backup, transações e rollback | **Concluída** |
 | 8 | Reparadores GRUB, Limine e initramfs | **Concluída com ressalvas** |
-| 9 | Integração, segurança e compatibilidade | Planejada |
+| 9 | Integração, segurança e compatibilidade | **Concluída** |
 | 10 | Empacotamento e releases | Planejada |
 
 ### Fase 8 — conclusão com ressalvas
@@ -86,9 +86,80 @@ Testes automatizados não comprovam compatibilidade com hardware real.
 - **Janela TOCTOU residual**: A re-validação em `restore_one` imediatamente antes do `rename` reduz mas não elimina completamente a janela de corrida entre verificação e publicação. Eliminação total exigiria `renameat2` com `RENAME_EXCHANGE` (Linux 4.18+) ou cooperação via lock de arquivo, não implementada por portabilidade.
 - Suporte a outras distribuições e layouts não testados não deve ser afirmado sem evidência.
 
-## Próximo passo
+## Fase 9 — Integração, segurança e compatibilidade (Concluída em 28/11/2026)
 
-Resolver as ressalvas técnicas e documentais da Fase 8; manter os cenários de
-VM como não testados até haver ambiente descartável. Depois, iniciar a Fase 9
-sem tratar a conclusão administrativa da Fase 8 como evidência de
-compatibilidade em hardware.
+### Escopo executado
+
+A Fase 9 adicionou uma suíte abrangente de testes de integração, segurança e injeção de falhas sobre a infraestrutura existente (Fases 1-8). Todos os testes usam fixtures e diretórios temporários — **nenhum disco real, ESP, `/boot`, `/etc`, NVRAM ou hardware físico é tocado**.
+
+#### Entregas implementadas
+
+1. **Testes de integração de reparo** (`tests/integration_repair_tests.rs` — 21 testes):
+   - Caso de sucesso obrigatório: nenhum plano permite que `Err` passe (não há `if let Ok ... else`, `_ = result` nem assertions vazias).
+   - Fluxos completos GRUB (ESP em `/efi`, `/boot/efi`, `/boot`), Limine (ESP em `/efi`, `/boot`), initramfs (mkinitcpio) com fixtures sintéticas em diretórios temporários.
+   - Validação de planos: preconditions, affected_paths, validações, comandos lógicos (sem device paths).
+   - Verificação de preservação de `EFI/Microsoft` e `EFI/BOOT/BOOTX64.EFI` (dual boot Windows com plano criado com sucesso e preservação assertada).
+   - Múltiplas ESPs sem seleção automática.
+   - Rejeições de layouts inválidos, boot directories ambíguos, host root, assinatura/UKI/presets dinâmicos.
+   - Overlapping paths corrigido na implementação (`validate_repair_plan` permite hierarquia pai/filho natural de árvores e rejeita apenas duplicatas exatas).
+
+2. **Injeção de falhas** (`tests/failure_injection_tests.rs` — 17 testes):
+   - Preflight: ESP sem espaço, UUID ausente, mountpoint ocupado (condição real na MountSession), EFI não montada.
+   - Validação: config GRUB/Limine inválida.
+   - Comando: ferramenta ausente (grub-install, mkinitcpio), **timeout real** com `with_command_timeout` (50ms) provando interrupção, rollback e preservação de conteúdo.
+   - Transação: interrupção durante apply, recovery state corrompido, **journal truncado** com recuperação segura via marker e estado consistente (não Committed).
+   - Rollback: modificação concorrente verifica preservação de conteúdo e `failed_paths`.
+   - Cleanup de locks e verificação de mounts órfãos.
+
+3. **Verificações de segurança** (`tests/safety_verification_tests.rs` — 22 testes):
+   - Diagnóstico somente leitura: compara hash e mtime antes/depois em fixture temporária; nenhum arquivo alterado.
+   - Transação exige preflight + backup + confirmação antes de apply.
+   - Sanitização remove passwords, passwd, tokens, API keys, SSH keys, LUKS key-files, MAC, UUID, URL credentials e combinações; prova que o valor secreto original desaparece (não apenas `contains("***")`).
+   - Nenhum segredo em journal ou manifest (incluindo injeção de segredos no comando).
+   - GRUB usa `--no-nvram` por padrão; não usa efibootmgr.
+   - Limine usa `install` (não `limine-install`); não toca fallback compartilhado.
+   - Initramfs só usa `mkinitcpio -P`; não usa dracut.
+   - Validação de scope rejeita paths fora da raiz e symlink traversal.
+   - Limpeza de locks; transação interrompida detectada na recuperação.
+
+4. **Sanitização de produção** (`src/logging/mod.rs`):
+   - Lógica de redaction de `--key-file` extraída para função auxiliar `redact_key_file` (elimina duplicação entre as duas ramificações de `sanitize`).
+   - Teste focado para `--key-file=/root/keyfile` e `--key-file /root/keyfile`.
+
+5. **Infraestrutura de testes** (`tests/common/mod.rs`, `tests/fixtures/repair/` planejados):
+   - `TestChroot` para GRUB, Limine, initramfs com estrutura mínima.
+   - `BootEnvironment` builders para GRUB/Limine/initramfs.
+   - `candidate_btrfs` / `candidate_ext4` fixtures.
+   - Helpers: `authorized_transaction`, `prepare_transaction`, `build_*_plan`, `test_step`, `validation_exists`.
+   - Assert helpers: `assert_preserves_microsoft_and_fallback`, `assert_uses_logical_paths`.
+
+6. **Documentação expandida**:
+   - `Docs/testing/TEST_STRATEGY.md` — Estratégia em 4 camadas (unit, mock integration, filesystem image, VM).
+   - `Docs/testing/TEST_FIXTURES.md` — Catálogo de fixtures existentes e planejados.
+   - `Docs/testing/FAILURE_INJECTION.md` — Guia de padrões de injeção e hooks.
+   - `Docs/testing/HARDWARE_MATRIX.md` — Atualizada com status Fase 9 por cenário/garantia.
+
+#### Resultados de validação
+
+- **464 testes** passando (252 unit + 21 integration_repair_tests + 17 failure_injection_tests + 22 safety_verification_tests + 152 outros alvos de integração/descoberta/runtime/app), 0 falhas.
+  - `cargo test --all-targets` executa todos os alvos; nenhum disco real, ESP, `/boot`, `/efi`, `/etc`, NVRAM ou hardware físico é tocado.
+- `cargo fmt --check` ✅
+- `cargo clippy --all-targets --all-features -- -D warnings` ✅
+- `cargo test --all-targets` ✅ (464 testes, 0 falhas)
+- `cargo build --locked` ✅
+- MSRV 1.99.0 compatível ✅
+- `cargo deny check` executado: advisories/bans/licenses/sources OK (exit 0). Aviso de `advisory-not-detected` para advisories ignorados em `deny.toml` (paste, lru) que não correspondem a crates atuais.
+- `cargo audit` executado: 4 advisories permitidas (paste unmaintained RUSTSEC-2024-0436; lru RUSTSEC-2026-0002 e RUSTSEC-2026-0253), exit 0, sem correção automática disponível para `paste`. Documentado em `deny.toml`.
+
+#### Limitações conhecidas (não endereçadas na Fase 9)
+
+- **Imagem de filesystem / loop device**: Não implementado (requer harness root).
+- **VM UEFI (QEMU/OVMF)**: Não executado (ambiente não disponível).
+- **Boot real / hardware físico**: Fora de escopo por política de segurança.
+- **RepairTarget, capacidades verificadas, hash de ferramenta no fingerprint**: Pendentes da Fase 8 (contrato ainda diverge do design aprovado).
+- Testes de compatibilidade (VM, loop devices, boot real) são reportados como `untested`, nunca como aprovados, sem logs de execução reproduzível.
+- O modelo de ameaça da Fase 9 foi registrado em [`Docs/safety/THREAT_MODEL.md`](../safety/THREAT_MODEL.md).
+
+#### Próximo passo
+
+Iniciar Fase 10 — Empacotamento Pacman, releases e preparação para AUR.

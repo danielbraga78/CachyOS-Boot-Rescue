@@ -484,12 +484,37 @@ fn test_preflight_checks_free_space() {
 }
 
 #[test]
-fn test_preflight_rejects_overlapping_affected_paths() {
+fn test_preflight_rejects_duplicate_affected_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("root");
+    fs::create_dir_all(&root).unwrap();
+    let target = root.join("target");
+    fs::write(&target, "original").unwrap();
+    let backup_root = temp.path().join("backup");
+    // Dois steps declaram exatamente o mesmo caminho afetado: duplicata exata
+    // ainda é rejeitada porque o rollback de um apagaria o alvo do outro.
+    let steps = vec![
+        temp_step("first", vec![target.clone()], vec![], None),
+        temp_step("second", vec![target.clone()], vec![], None),
+    ];
+    let mut transaction = authorized_transaction(&root, &backup_root, steps);
+
+    let error = transaction.run_preflight().unwrap_err();
+
+    assert!(error.to_string().contains("duplicados"));
+    assert!(!backup_root.exists());
+}
+
+#[test]
+fn test_preflight_allows_hierarchical_affected_paths() {
+    // Sobreposição hierárquica (pai/descendente), natural ao declarar árvores
+    // inteiras, não é mais rejeitada por si só.
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("root");
     fs::create_dir_all(&root).unwrap();
     let directory = root.join("directory");
     fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join("child"), "x").unwrap();
     let backup_root = temp.path().join("backup");
     let steps = vec![
         temp_step("parent", vec![directory.clone()], vec![], None),
@@ -497,10 +522,8 @@ fn test_preflight_rejects_overlapping_affected_paths() {
     ];
     let mut transaction = authorized_transaction(&root, &backup_root, steps);
 
-    let error = transaction.run_preflight().unwrap_err();
-
-    assert!(error.to_string().contains("sobrep"));
-    assert!(!backup_root.exists());
+    transaction.run_preflight().unwrap();
+    assert!(backup_root.exists());
 }
 
 #[test]

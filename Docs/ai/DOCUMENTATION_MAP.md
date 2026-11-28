@@ -9,10 +9,11 @@ Abra somente o material necessário à tarefa. O estado atual fica em [`CURRENT_
 | fstab, Btrfs, montagem e Chroot | [`modules/storage.md`](../modules/storage.md), [`modules/chroot.md`](../modules/chroot.md), [`domain/FSTAB_CRYPTTAB.md`](../domain/FSTAB_CRYPTTAB.md), [`domain/BTRFS.md`](../domain/BTRFS.md), [`domain/CHROOT.md`](../domain/CHROOT.md) |
 | Backup e transações | [`modules/backup.md`](../modules/backup.md), [`safety/BACKUP_POLICY.md`](../safety/BACKUP_POLICY.md), [`schemas/backup/`](../schemas/backup/) |
 | Rollback e recuperação | [`safety/ROLLBACK.md`](../safety/ROLLBACK.md), [`architecture/ERROR_HANDLING.md`](../architecture/ERROR_HANDLING.md) |
+| Modelo de ameaça | [`safety/THREAT_MODEL.md`](../safety/THREAT_MODEL.md) |
 | Operações destrutivas | [`safety/DESTRUCTIVE_OPERATIONS.md`](../safety/DESTRUCTIVE_OPERATIONS.md), [`architecture/PRIVILEGE_MODEL.md`](../architecture/PRIVILEGE_MODEL.md) |
 | Cobertura e ambientes não testados | [`testing/HARDWARE_MATRIX.md`](../testing/HARDWARE_MATRIX.md) |
 | Desenvolvimento e validação | [`DEVELOPMENT_RULES.md`](DEVELOPMENT_RULES.md), [`TASK_WORKFLOW.md`](TASK_WORKFLOW.md) |
-| Agentes OpenCode | [`.opencode/opencode.json`](../../.opencode/opencode.json), [`.opencode/agents/`](../../.opencode/agents/), [`../superpowers/specs/2026-11-11-opencode-subagent-config-design.md`](../superpowers/specs/2026-11-11-opencode-subagent-config-design.md) |
+| Instrucoes de agentes | [`../../AGENTS.md`](../../AGENTS.md), [`START_HERE.md`](START_HERE.md), [`CURRENT_STATUS.md`](CURRENT_STATUS.md) |
 | Fontes externas | [`../../Sources/references/README.md`](../../Sources/references/README.md) |
 
 Não liste aqui documentos futuros: inclua um caminho somente depois que o arquivo existir.
