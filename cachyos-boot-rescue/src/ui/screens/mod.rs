@@ -91,7 +91,9 @@ pub fn screen_for_state(state: &AppState) -> Box<dyn Screen> {
         AppState::Discovery => Box::new(discovery::DiscoveryScreen::new()),
         AppState::InstallSelect => Box::new(install_select::InstallSelectScreen::new()),
         AppState::MountReview => Box::new(mount_review::MountReviewScreen::new()),
-        AppState::TransactionReview { .. } => Box::new(transaction_review::TransactionReviewScreen),
+        AppState::TransactionReview { .. } => {
+            Box::new(transaction_review::TransactionReviewScreen::default())
+        }
         AppState::MountProgress { .. } => Box::new(mount_progress::MountProgressScreen::new()),
         AppState::ChrootActive => Box::new(chroot::ChrootScreen::new()),
         AppState::Diagnostic => Box::new(DiagnosticScreen::new()),

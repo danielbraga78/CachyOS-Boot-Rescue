@@ -589,6 +589,155 @@ fn open_parent_under(
     Ok((directory, name.to_os_string()))
 }
 
+/// Persistent exclusive lock for transaction roots.
+///
+/// Guarantees that only one process/handle can operate on a transaction at a time.
+/// The lock file is created atomically with O_CREAT | O_EXCL so that concurrent
+/// attempts fail immediately. The lock metadata (session_id, pid, timestamp) is
+/// written to the file so that after a crash the new process can detect and handle
+/// a stale lock. The lock is released on operation completion, failure, or explicit
+/// force-unlock.
+#[derive(Debug)]
+struct TransactionLock {
+    lock_path: PathBuf,
+    session_id: String,
+    acquired: bool,
+}
+
+impl TransactionLock {
+    fn try_acquire(lock_path: &Path, session_id: &str) -> Result<Self> {
+        // Create lock file atomically; O_EXCL ensures only one process succeeds.
+        let lock_path_c = CString::new(lock_path.as_os_str().as_encoded_bytes())
+            .map_err(|_| Error::internal("Caminho do lock contém byte NUL".to_string()))?;
+        let fd = unsafe {
+            libc::openat(
+                libc::AT_FDCWD,
+                lock_path_c.as_ptr(),
+                libc::O_CREAT | libc::O_EXCL | libc::O_RDWR | libc::O_CLOEXEC,
+                0o600,
+            )
+        };
+        if fd < 0 {
+            let error = std::io::Error::last_os_error();
+            if error.raw_os_error() == Some(libc::EEXIST) {
+                // Try to validate existing lock - if it's stale, we can take it over
+                if let Ok(existing) = fs::read_to_string(lock_path) {
+                    let mut lines = existing.lines();
+                    let lock_session_id = lines.next().unwrap_or("");
+                    let lock_pid_str = lines.next().unwrap_or("");
+                    let _lock_timestamp_str = lines.next().unwrap_or("");
+
+                    if lock_session_id != session_id {
+                        // Different session - check if process is still alive
+                        if let Ok(pid) = lock_pid_str.parse::<u32>() {
+                            // Check if process exists by sending signal 0
+                            let exists = unsafe { libc::kill(pid as libc::pid_t, 0) == 0 };
+                            if !exists {
+                                // Stale lock - remove and retry
+                                let _ = fs::remove_file(lock_path);
+                                return Self::try_acquire(lock_path, session_id);
+                            }
+                        }
+                    }
+                }
+                return Err(Error::invalid_state(
+                    format!(
+                        "Já existe uma operação de recuperação em andamento para a sessão {}",
+                        session_id
+                    ),
+                    Some(lock_path.display().to_string()),
+                ));
+            }
+            return Err(Error::io(
+                "Falha ao tentar criar lock de transação",
+                lock_path.to_path_buf(),
+                error,
+            ));
+        }
+        let mut guard = unsafe { fs::File::from_raw_fd(fd) };
+        // Write lock metadata: session_id || pid || timestamp
+        let metadata_content = format!(
+            "{}\n{}\n{}\n",
+            session_id,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+        );
+        guard
+            .write_all(metadata_content.as_bytes())
+            .map_err(|error| {
+                Error::io(
+                    "Falha ao escrever metadata no lock de transação",
+                    lock_path.to_path_buf(),
+                    error,
+                )
+            })?;
+        guard.sync_all().map_err(|error| {
+            Error::io(
+                "Falha ao sincronizar lock de transação",
+                lock_path.to_path_buf(),
+                error,
+            )
+        })?;
+        Ok(TransactionLock {
+            lock_path: lock_path.to_path_buf(),
+            session_id: session_id.to_string(),
+            acquired: true,
+        })
+    }
+
+    fn validate(&self) -> Result<()> {
+        // Lock file must exist and be readable
+        if !self.lock_path.exists() {
+            return Err(Error::invalid_state(
+                "Lock de transação expirado ou removido".to_string(),
+                Some(self.lock_path.display().to_string()),
+            ));
+        }
+        // Read metadata and verify session_id
+        let content = fs::read_to_string(&self.lock_path).map_err(|error| {
+            Error::io(
+                "Falha ao ler metadata do lock de transação",
+                self.lock_path.clone(),
+                error,
+            )
+        })?;
+        let mut lines = content.lines();
+        let lock_session_id = lines.next().ok_or_else(|| {
+            Error::invalid_state(
+                "Metadata do lock de transação corrompida".to_string(),
+                Some(self.lock_path.display().to_string()),
+            )
+        })?;
+        if lock_session_id != self.session_id {
+            return Err(Error::invalid_state(
+                format!(
+                    "Lock de transação pertence a outra sessão: esperado {}, recebido {}",
+                    self.session_id, lock_session_id
+                ),
+                Some(self.lock_path.display().to_string()),
+            ));
+        }
+        Ok(())
+    }
+
+    fn release(&self) -> Result<()> {
+        // Remove lock file; ignore error if already gone (best-effort)
+        let _ = fs::remove_file(&self.lock_path);
+        Ok(())
+    }
+}
+
+impl Drop for TransactionLock {
+    fn drop(&mut self) {
+        if self.acquired {
+            let _ = self.release();
+        }
+    }
+}
+
 fn error_is_not_found(error: &Error) -> bool {
     matches!(
         error,
@@ -1679,6 +1828,13 @@ pub struct Transaction {
     /// Raízes autorizadas materializadas durante o preflight, com a identidade
     /// do diretório preservada para detectar substituições posteriores.
     authorized_roots: Vec<AuthorizedRoot>,
+    /// Lock exclusivo persistente para impedir recuperações concorrentes.
+    ///
+    /// O lock é um arquivo `.lock` na raiz privada da transação, criado
+    /// atomicamente com O_CREAT | O_EXCL. Ele contém o session_id, PID e
+    /// timestamp. O lock é validado ao adquirir e ao retomar; locks stale
+    /// (de processos falecidos) são detectados e tratados.
+    lock: Option<TransactionLock>,
 }
 
 impl Transaction {
@@ -1937,6 +2093,7 @@ impl Transaction {
             last_rollback_result: None,
             backup_root_identity: Some(recovered.backup_root_identity),
             authorized_roots,
+            lock: None,
         };
         transaction.journal_event(TransactionEvent {
             event_type: TransactionEventType::RecoveryResumed,
@@ -1948,6 +2105,10 @@ impl Transaction {
                 "Transação recuperada; nova confirmação será exigida".to_string()
             },
         })?;
+
+        // Adquire o lock exclusivo na retomada.
+        transaction.acquire_lock()?;
+
         Ok(transaction)
     }
 
@@ -1968,6 +2129,7 @@ impl Transaction {
             last_rollback_result: None,
             backup_root_identity: None,
             authorized_roots: Vec::new(),
+            lock: None,
         }
     }
 
@@ -1983,6 +2145,13 @@ impl Transaction {
             }
         }
         Ok(root)
+    }
+
+    fn acquire_lock(&mut self) -> Result<()> {
+        let lock_path = self.backup_root.join(".lock");
+        let lock = TransactionLock::try_acquire(&lock_path, &self.session_id)?;
+        self.lock = Some(lock);
+        Ok(())
     }
 
     /// Persiste a fase durável da recuperação antes de qualquer mutação.
@@ -2146,6 +2315,11 @@ impl Transaction {
         let root = self.open_backup_root(true)?;
         self.backup_root_identity = Some(root.identity()?);
         write_atomic_json_at(&root, std::ffi::OsStr::new("plan.json"), &self.repair_plan)?;
+
+        // Adquire o lock exclusivo após a raiz privada ser validada.
+        // Se a aquisição falhar, a transação não pode prosseguir.
+        self.acquire_lock()?;
+
         self.try_transition(
             TransactionState::PreflightPassed,
             TransactionEventType::PreflightChecked,
@@ -2954,6 +3128,12 @@ impl Transaction {
 
     /// Inicia o processo de rollback.
     pub fn request_rollback(&mut self, original_error: &str) -> Result<RollbackResult> {
+        // Validar lock: somente a transação que detém o lock pode solicitar rollback.
+        // Isso impede que duas instâncias recuperem ou façam rollback da mesma
+        // transação simultaneamente.
+        if let Some(ref lock) = self.lock {
+            lock.validate()?;
+        }
         match self.state {
             TransactionState::Applying
             | TransactionState::Validating
@@ -3220,6 +3400,33 @@ impl Transaction {
                             error,
                         )
                     })?;
+
+                    // Re-validate destination against last observed state immediately
+                    // before publishing to close the race window where an external
+                    // writer could modify the destination after the earlier check.
+                    // NOTE: There remains a theoretical TOCTOU window between this
+                    // check and the rename_child call below. On Linux, a truly atomic
+                    // check-and-replace would require renameat2 with RENAME_EXCHANGE
+                    // or similar, which is not used here for portability. This check
+                    // catches the vast majority of concurrent modifications but a
+                    // determined attacker or extremely unlucky timing could still
+                    // slip a modification through. The lock on the transaction root
+                    // prevents concurrent rollback operations from the same session.
+                    if let Some(observed) = &record.last_observed_state {
+                        let current = observe_authorized_target_state(target)?;
+                        if current != *observed {
+                            return Err(Error::invalid_state(
+                                format!(
+                                    "O destino foi alterado concurrentemente durante a restauração: {}",
+                                    target.relative.display()
+                                ),
+                                Some(target.relative.display().to_string()),
+                            ));
+                        }
+                    }
+
+                    #[cfg(test)]
+                    run_test_hook("before_restore_publish");
 
                     if let Some(metadata) = target.metadata()? {
                         if metadata.is_dir() && !metadata.file_type().is_symlink() {
@@ -4314,14 +4521,16 @@ mod tests {
             vec![step],
             vec![tmp.path().to_path_buf()],
         );
-        let mut tx = Transaction::with_backup_root(
-            plan.clone(),
-            Some("recover-test".to_string()),
-            backup_root.clone(),
-        );
-        tx.run_preflight().unwrap();
-        tx.create_backup().unwrap();
-        tx.request_confirmation("Confirmar?").unwrap();
+        {
+            let mut tx = Transaction::with_backup_root(
+                plan.clone(),
+                Some("recover-test".to_string()),
+                backup_root.clone(),
+            );
+            tx.run_preflight().unwrap();
+            tx.create_backup().unwrap();
+            tx.request_confirmation("Confirmar?").unwrap();
+        }
 
         let journal_path = backup_root.join("journal.jsonl");
         OpenOptions::new()
@@ -4367,23 +4576,25 @@ mod tests {
             vec![step],
             vec![tmp.path().to_path_buf()],
         );
-        let mut tx = Transaction::with_backup_root(
-            plan,
-            Some("interrupted-test".to_string()),
-            backup_root.clone(),
-        );
-        tx.run_preflight().unwrap();
-        tx.create_backup().unwrap();
-        tx.request_confirmation("Confirmar?").unwrap();
-        let fingerprint = plan_fingerprint(tx.repair_plan());
-        tx.record_confirmation(fingerprint, true).unwrap();
-        tx.applied_steps.push("step1".to_string());
-        tx.try_transition(
-            TransactionState::Applying,
-            TransactionEventType::StepStarted,
-            "iniciada",
-        )
-        .unwrap();
+        {
+            let mut tx = Transaction::with_backup_root(
+                plan.clone(),
+                Some("interrupted-test".to_string()),
+                backup_root.clone(),
+            );
+            tx.run_preflight().unwrap();
+            tx.create_backup().unwrap();
+            tx.request_confirmation("Confirmar?").unwrap();
+            let fingerprint = plan_fingerprint(tx.repair_plan());
+            tx.record_confirmation(fingerprint, true).unwrap();
+            tx.applied_steps.push("step1".to_string());
+            tx.try_transition(
+                TransactionState::Applying,
+                TransactionEventType::StepStarted,
+                "iniciada",
+            )
+            .unwrap();
+        }
 
         let mut resumed = Transaction::resume(&backup_root).unwrap();
         assert!(resumed.apply_step("step1").is_err());
@@ -4405,29 +4616,31 @@ mod tests {
             vec![step],
             vec![tmp.path().to_path_buf()],
         );
-        let mut tx = Transaction::with_backup_root(
-            plan,
-            Some("rollback-recovery-test".to_string()),
-            backup_root.clone(),
-        );
-        tx.run_preflight().unwrap();
-        tx.create_backup().unwrap();
-        tx.request_confirmation("Confirmar?").unwrap();
-        tx.record_confirmation(plan_fingerprint(tx.repair_plan()), true)
+        {
+            let mut tx = Transaction::with_backup_root(
+                plan.clone(),
+                Some("rollback-recovery-test".to_string()),
+                backup_root.clone(),
+            );
+            tx.run_preflight().unwrap();
+            tx.create_backup().unwrap();
+            tx.request_confirmation("Confirmar?").unwrap();
+            tx.record_confirmation(plan_fingerprint(tx.repair_plan()), true)
+                .unwrap();
+            tx.applied_steps.push("step1".to_string());
+            tx.try_transition(
+                TransactionState::Applying,
+                TransactionEventType::StepStarted,
+                "iniciada",
+            )
             .unwrap();
-        tx.applied_steps.push("step1".to_string());
-        tx.try_transition(
-            TransactionState::Applying,
-            TransactionEventType::StepStarted,
-            "iniciada",
-        )
-        .unwrap();
-        tx.try_transition(
-            TransactionState::RollingBack,
-            TransactionEventType::RollbackStarted,
-            "rollback iniciado",
-        )
-        .unwrap();
+            tx.try_transition(
+                TransactionState::RollingBack,
+                TransactionEventType::RollbackStarted,
+                "rollback iniciado",
+            )
+            .unwrap();
+        }
 
         let mut resumed = Transaction::resume(&backup_root).unwrap();
         assert_eq!(resumed.state(), &TransactionState::RollingBack);
@@ -5485,18 +5698,21 @@ mod tests {
     fn test_marker_rolling_back_blocks_reapply_and_allows_rollback() {
         let tmp = tempfile::tempdir().unwrap();
         let step = make_step("marker-rolling-back", vec![], vec![]);
-        let mut tx = transaction_in(vec![step], tmp.path(), "marker-rolling-back");
-        tx.run_preflight().unwrap();
-        tx.create_backup().unwrap();
-        tx.request_confirmation("confirmar").unwrap();
-        let root = DirectoryHandle::open_absolute(&tx.backup_root, false).unwrap();
-        write_recovery_state_at(
-            &root,
-            &recovery_state(tx.session_id(), RecoveryPhase::RollingBack, vec![]),
-        )
-        .unwrap();
+        let backup_root = tmp.path().join("backups");
+        {
+            let mut tx = transaction_in(vec![step.clone()], tmp.path(), "marker-rolling-back");
+            tx.run_preflight().unwrap();
+            tx.create_backup().unwrap();
+            tx.request_confirmation("confirmar").unwrap();
+            let root = DirectoryHandle::open_absolute(&backup_root, false).unwrap();
+            write_recovery_state_at(
+                &root,
+                &recovery_state(tx.session_id(), RecoveryPhase::RollingBack, vec![]),
+            )
+            .unwrap();
+        }
 
-        let mut resumed = Transaction::resume(&tx.backup_root).unwrap();
+        let mut resumed = Transaction::resume(&backup_root).unwrap();
 
         assert_eq!(resumed.state(), &TransactionState::RollingBack);
         let error = resumed.apply_step("marker-rolling-back").unwrap_err();
