@@ -181,6 +181,21 @@ impl App {
                     cancel_requested: false,
                 };
             }
+            AppCommand::RunRepair { .. } | AppCommand::BuildRepairPlan { .. } => {
+                self.model.operation = OperationState::Running {
+                    op_id: OpId::new(),
+                    kind: OpKind::Repair,
+                    cancel_requested: false,
+                };
+            }
+            AppCommand::ConfirmRepairTransaction { .. }
+            | AppCommand::CancelRepairTransaction { .. } => {
+                self.model.operation = OperationState::Running {
+                    op_id: OpId::new(),
+                    kind: OpKind::Repair,
+                    cancel_requested: false,
+                };
+            }
             AppCommand::ExecuteMount { .. } => {
                 self.model.state = AppState::MountProgress {
                     stage: MountStage::Preparing,

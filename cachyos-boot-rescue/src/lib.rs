@@ -18,6 +18,7 @@ pub mod discovery;
 pub mod error;
 pub mod logging;
 pub mod operations;
+pub mod repair;
 pub mod runtime;
 pub mod storage;
 pub mod ui;

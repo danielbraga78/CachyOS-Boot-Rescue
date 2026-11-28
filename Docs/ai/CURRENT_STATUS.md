@@ -1,6 +1,6 @@
 # Estado atual
 
-**Atualizado:** 27/11/2026
+**Atualizado:** 28/11/2026
 **Fonte única do status do projeto.** `CURRENT_STATUS.md` na raiz apenas aponta para este arquivo.
 
 ## Fases
@@ -14,9 +14,32 @@
 | 5 | TUI e fluxo do usuário | Concluída |
 | 6 | Diagnóstico somente leitura de bootloaders | Concluída |
 | 7 | Backup, transações e rollback | **Concluída** |
-| 8 | Reparadores GRUB, Limine e initramfs | **Em andamento** |
+| 8 | Reparadores GRUB, Limine e initramfs | **Concluída com ressalvas** |
 | 9 | Integração, segurança e compatibilidade | Planejada |
 | 10 | Empacotamento e releases | Planejada |
+
+### Fase 8 — conclusão com ressalvas
+
+Marcada como concluída em 28/11/2026 por decisão explícita do mantenedor, com
+itens de aceitação e validação ainda pendentes. Esta marcação não certifica
+compatibilidade em hardware nem substitui a conclusão técnica dos itens abaixo.
+
+Na revisão local, `cargo fmt --check`, `cargo clippy --all-targets
+--all-features -- -D warnings`, `cargo test --all-targets` e
+`cargo build --locked` passaram; a suíte executou 397 testes nos alvos, sem
+falhas. Nenhum reparo foi executado em discos do host.
+
+Ressalvas abertas:
+
+- Testes em VM descartável não foram executados; fluxos mutáveis GRUB/Limine e
+  boot real permanecem **não testados**.
+- O contrato ainda diverge parcialmente do desenho aprovado: `BootloaderRepair`
+  expõe `apply(&mut Transaction)` e o código não define `RepairTarget`,
+  capacidades verificadas nem hash de ferramenta vinculado ao fingerprint.
+- A documentação específica do motor de reparo, GRUB, Limine e initramfs ainda
+  não foi criada/atualizada para refletir o comportamento atual.
+- Não afirmar compatibilidade real, sucesso de boot ou aceite integral dos
+  critérios da Fase 8 até que essas ressalvas sejam tratadas.
 
 ### Corrigeções da Fase 7 (implementadas e revisadas)
 
@@ -65,4 +88,7 @@ Testes automatizados não comprovam compatibilidade com hardware real.
 
 ## Próximo passo
 
-Iniciar **Fase 8 — Reparadores GRUB, Limine e initramfs**. Conectar os primeiros reparadores reais (GRUB, Limine, initramfs) usando o mecanismo transacional da Fase 7 (plano, backup, confirmação, execução, validação, rollback). Testes mutáveis apenas em VMs descartáveis. Não implementar migração de bootloader nem conversão automática de layout EFI.
+Resolver as ressalvas técnicas e documentais da Fase 8; manter os cenários de
+VM como não testados até haver ambiente descartável. Depois, iniciar a Fase 9
+sem tratar a conclusão administrativa da Fase 8 como evidência de
+compatibilidade em hardware.

@@ -69,37 +69,38 @@ pub fn collect_kernels_initramfs(
 fn get_boot_directories(candidate: &LinuxInstallationCandidate, root: &Path) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
 
-    // 1. Partição de boot montada (se houver)
+    // Use somente pontos de montagem confirmados pelo plano de montagem.
     for boot_part in &candidate.boot_partitions {
         if let Some(mp) = &boot_part.mountpoint {
             dirs.push(root.join(mp.strip_prefix("/").unwrap_or(mp)));
         }
     }
 
-    // 2. Partições adicionais montadas em /boot
     for part in &candidate.additional_partitions {
         if let Some(mp) = &part.mountpoint {
-            if mp == Path::new("/boot") {
-                dirs.push(root.join("boot"));
+            dirs.push(root.join(mp.strip_prefix("/").unwrap_or(mp)));
+        }
+    }
+
+    // Discovery may have found boot files before the target was remounted.
+    // Preserve their target-relative location, not the old host mount path.
+    if let Some(discovered_root) = candidate.root_device.mountpoint.as_deref() {
+        for path in candidate
+            .kernel_paths
+            .iter()
+            .chain(candidate.initramfs_paths.iter())
+        {
+            let Ok(relative_path) = path.strip_prefix(discovered_root) else {
+                continue;
+            };
+            if let Some(relative_dir) = relative_path.parent() {
+                dirs.push(root.join(relative_dir));
             }
         }
     }
 
-    // 3. /boot padrão
-    if !dirs.iter().any(|d| d == &root.join("boot")) {
-        dirs.push(root.join("boot"));
-    }
-
-    // 4. /efi (se layout unificado)
-    if !dirs.iter().any(|d| d == &root.join("efi")) {
-        dirs.push(root.join("efi"));
-    }
-
-    // 5. /boot/efi
-    if !dirs.iter().any(|d| d == &root.join("boot/efi")) {
-        dirs.push(root.join("boot/efi"));
-    }
-
+    dirs.sort();
+    dirs.dedup();
     dirs
 }
 
@@ -270,6 +271,8 @@ pub fn check_kernels_initramfs(
 
     // Verifica se há kernels
     if kernels.is_empty() {
+        let root = chroot_root.clone().unwrap_or_else(|| PathBuf::from("/"));
+        let boot_dirs = get_boot_directories(candidate, &root);
         findings.push(Finding {
             id: DiagnosticId::NoKernelsInstalled,
             severity: Severity::Critical,
@@ -277,8 +280,19 @@ pub fn check_kernels_initramfs(
             description: "Não foram encontrados arquivos de kernel (vmlinuz*, kernel*, Image*) nos diretórios de boot. O sistema não pode inicializar sem kernel.".to_string(),
             evidence: vec![Evidence {
                 kind: EvidenceKind::FileMissing,
-                description: "Nenhum kernel encontrado em /boot, /efi, /boot/efi".to_string(),
-                path: Some(chroot_root.clone().unwrap_or_else(|| PathBuf::from("/")).join("boot")),
+                description: if boot_dirs.is_empty() {
+                    "Nenhum diretório de boot confirmado ou identificado pela descoberta".to_string()
+                } else {
+                    format!(
+                        "Nenhum kernel encontrado nos diretórios identificados: {}",
+                        boot_dirs
+                            .iter()
+                            .map(|path| path.display().to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                },
+                path: boot_dirs.first().cloned(),
                 expected: Some("Pelo menos um vmlinuz-*".to_string()),
                 observed: Some("Nenhum".to_string()),
                 raw_data: HashMap::new(),
@@ -423,7 +437,10 @@ pub fn check_kernels_initramfs(
             evidence: vec![Evidence {
                 kind: EvidenceKind::ContentMatches,
                 description: "Kernels e initramfs consistentes".to_string(),
-                path: Some(chroot_root.clone().unwrap_or_else(|| PathBuf::from("/")).join("boot")),
+                path: kernels
+                    .first()
+                    .and_then(|kernel| kernel.path.parent())
+                    .map(Path::to_path_buf),
                 expected: Some("Pares kernel/initramfs válidos".to_string()),
                 observed: Some("OK".to_string()),
                 raw_data: HashMap::from([
@@ -443,6 +460,73 @@ pub fn check_kernels_initramfs(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discovery::types::{BlockDevice, DeviceType, FilesystemInfo, FilesystemType};
+
+    fn candidate_with_discovered_boot_paths() -> LinuxInstallationCandidate {
+        LinuxInstallationCandidate {
+            root_device: BlockDevice {
+                path: PathBuf::from("/dev/test-root"),
+                name: "test-root".to_string(),
+                device_id: None,
+                device_type: DeviceType::Partition,
+                size: None,
+                sector_size: None,
+                logical_sector_size: None,
+                model: None,
+                serial: None,
+                vendor: None,
+                rotation_rate: None,
+                removable: None,
+                read_only: None,
+                partition_table: None,
+                uuid: None,
+                partuuid: None,
+                label: None,
+                partition_type: None,
+                filesystem: Some(FilesystemType::Ext4),
+                mountpoint: Some(PathBuf::from("/mnt/source")),
+                mountpoints: vec![PathBuf::from("/mnt/source")],
+                mount_options: Vec::new(),
+                parent: None,
+                sysfs_path: None,
+                children: Vec::new(),
+            },
+            root_filesystem: FilesystemInfo {
+                fstype: FilesystemType::Ext4,
+                uuid: None,
+                label: None,
+                partuuid: None,
+                version: None,
+                subsystems_uuid: None,
+                subsystems_type: None,
+            },
+            boot_partitions: Vec::new(),
+            additional_partitions: Vec::new(),
+            distribution: None,
+            version: None,
+            distribution_id: None,
+            kernel_paths: vec![PathBuf::from("/mnt/source/custom-boot/vmlinuz-test")],
+            initramfs_paths: vec![PathBuf::from("/mnt/source/custom-boot/initramfs-test.img")],
+            has_fstab: false,
+            fstab_content: None,
+            has_os_release: false,
+            is_btrfs_subvolume: false,
+            btrfs_subvolume: None,
+            confidence: 0,
+            reasons: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn boot_directories_use_discovery_paths_not_assumed_mountpoints() {
+        let candidate = candidate_with_discovered_boot_paths();
+        let root = Path::new("/mnt/target");
+
+        assert_eq!(
+            get_boot_directories(&candidate, root),
+            vec![root.join("custom-boot")]
+        );
+    }
 
     #[test]
     fn test_extract_kernel_version() {

@@ -8,6 +8,7 @@ pub mod install_select;
 pub mod logs;
 pub mod mount_progress;
 pub mod mount_review;
+pub mod repair;
 pub mod transaction_review;
 pub mod welcome;
 
@@ -60,9 +61,9 @@ impl Screen for DiagnosticScreen {
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => Some(AppCommand::LeaveChroot),
             KeyCode::Char('r') => {
-                // Re-executar diagnóstico
+                // Iniciar o fluxo de reparo com diagnóstico independente.
                 if let Some(idx) = app.selected_install {
-                    Some(AppCommand::RunDiagnostic {
+                    Some(AppCommand::RunRepair {
                         candidate_idx: idx,
                         config: crate::diagnostic::runner::full_diagnostic_config(None),
                     })
@@ -100,5 +101,8 @@ pub fn screen_for_state(state: &AppState) -> Box<dyn Screen> {
         AppState::LogsReport => Box::new(logs::LogsScreen::new()),
         AppState::Error { .. } => Box::new(error::ErrorScreen::new()),
         AppState::Quit => Box::new(welcome::WelcomeScreen::new()),
+        AppState::RepairSelect { .. } => Box::new(repair::RepairSelectionScreen),
+        AppState::RepairProgress { .. } => Box::new(repair::RepairProgressScreen),
+        AppState::RepairValidation { .. } => Box::new(repair::RepairResultScreen),
     }
 }

@@ -77,7 +77,7 @@ fn run_test_hook(point: &str) {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct FileIdentity {
+pub struct FileIdentity {
     device: u64,
     inode: u64,
 }
@@ -369,7 +369,7 @@ impl DirectoryHandle {
 }
 
 #[derive(Debug, Clone)]
-struct AuthorizedRoot {
+pub struct AuthorizedRoot {
     path: PathBuf,
     identity: FileIdentity,
 }
@@ -896,6 +896,17 @@ pub struct RollbackInstruction {
     pub description: String,
     pub restore_paths: Vec<PathBuf>,
     pub commands: Vec<Vec<String>>,
+}
+
+/// Resultado da execução de um comando dentro de uma etapa.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepCommandResult {
+    pub command: Vec<String>,
+    pub exit_code: i32,
+    pub stdout: String,
+    pub stderr: String,
+    pub failed: bool,
+    pub error_message: Option<String>,
 }
 
 /// Dono original do arquivo, quando disponível no sistema de arquivos.
@@ -1789,7 +1800,7 @@ fn open_private_transaction_dir(path: &Path, create: bool) -> Result<DirectoryHa
 }
 
 /// Plano de reparo com múltiplas etapas.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub struct RepairPlan {
     pub plan_id: String,
     pub title: String,
@@ -2636,8 +2647,10 @@ impl Transaction {
     /// e solicitação de confirmação já realizados) e que a confirmação humana
     /// explícita tenha sido concedida. Sem esses dois requisitos, nenhum comando
     /// mutável é executado.
+    ///
+    /// Retorna os resultados de cada comando executado na etapa.
     #[instrument(skip(self))]
-    pub fn apply_step(&mut self, step_id: &str) -> Result<()> {
+    pub fn apply_step(&mut self, step_id: &str) -> Result<Vec<StepCommandResult>> {
         if self.recovered_needs_rollback {
             return Err(Error::invalid_state(
                 "Uma etapa pode ter sido aplicada parcialmente antes da interrupção; execute rollback antes de continuar"
@@ -2737,6 +2750,8 @@ impl Transaction {
 
         info!("Aplicando etapa {}: {}", step.id, step.description);
 
+        let mut command_results = Vec::new();
+
         for cmd_args in &step.commands {
             let binary = &cmd_args[0];
             let args = &cmd_args[1..];
@@ -2754,13 +2769,38 @@ impl Transaction {
                         &command_error.to_string(),
                         capture_failure.into_iter().collect(),
                     );
+                    command_results.push(StepCommandResult {
+                        command: cmd_args.clone(),
+                        exit_code: -1,
+                        stdout: String::new(),
+                        stderr: command_error.to_string(),
+                        failed: true,
+                        error_message: Some(command_error.to_string()),
+                    });
                     return Err(command_error
                         .with_additional_context(&rollback_failure_context(&rollback_result)));
                 }
             };
 
-            if !output.status.success() {
-                let stderr = sanitize_output(&String::from_utf8_lossy(&output.stderr));
+            let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+            let stderr = sanitize_output(&String::from_utf8_lossy(&output.stderr));
+            let exit_code = output.status.code().unwrap_or(-1);
+            let success = output.status.success();
+
+            command_results.push(StepCommandResult {
+                command: cmd_args.clone(),
+                exit_code,
+                stdout,
+                stderr: stderr.to_string(),
+                failed: !success,
+                error_message: if success {
+                    None
+                } else {
+                    Some(stderr.to_string())
+                },
+            });
+
+            if !success {
                 let error_msg = format!("Comando falhou: {} - {}", binary, stderr);
                 let capture_failure = match self.capture_observed_states(&step) {
                     Ok(()) => None,
@@ -2770,12 +2810,8 @@ impl Transaction {
                     &error_msg,
                     capture_failure.into_iter().collect(),
                 );
-                let command_error = Error::command(
-                    binary,
-                    error_msg,
-                    Some(output.status.code().unwrap_or(-1)),
-                    Some(stderr.to_string()),
-                );
+                let command_error =
+                    Error::command(binary, error_msg, Some(exit_code), Some(stderr.to_string()));
 
                 return Err(command_error
                     .with_additional_context(&rollback_failure_context(&rollback_result)));
@@ -2832,7 +2868,7 @@ impl Transaction {
         }
 
         info!("Etapa {} aplicada com sucesso", step.id);
-        Ok(())
+        Ok(command_results)
     }
 
     fn rollback_after_failure(&mut self, original_error: &str) -> RollbackResult {

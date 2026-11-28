@@ -31,6 +31,8 @@ pub enum OpKind {
     ChrootCommand,
     /// Diagnóstico (somente leitura, pode rodar com discovery).
     Diagnostic,
+    /// Reparação transacional (exclusiva com operações de escrita e diagnóstico).
+    Repair,
 }
 
 impl OpKind {
@@ -49,6 +51,13 @@ impl OpKind {
             (OpKind::ChrootCommand, OpKind::Diagnostic) => true,
             (OpKind::Diagnostic, OpKind::Mount) => true,
             (OpKind::Diagnostic, OpKind::ChrootCommand) => true,
+            (OpKind::Repair, OpKind::Repair)
+            | (OpKind::Repair, OpKind::Mount)
+            | (OpKind::Repair, OpKind::ChrootCommand)
+            | (OpKind::Repair, OpKind::Diagnostic)
+            | (OpKind::Mount, OpKind::Repair)
+            | (OpKind::ChrootCommand, OpKind::Repair)
+            | (OpKind::Diagnostic, OpKind::Repair) => true,
             _ => false,
         }
     }

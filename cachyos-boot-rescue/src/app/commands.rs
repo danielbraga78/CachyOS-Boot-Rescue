@@ -3,6 +3,7 @@
 use crate::app::model::OpId;
 use crate::diagnostic::types::DiagnosticConfig;
 use crate::operations::backup::RepairPlan;
+use crate::repair::RepairKind;
 use std::path::PathBuf;
 
 /// Comandos que podem ser despachados para o TaskManager.
@@ -31,12 +32,28 @@ pub enum AppCommand {
     ShowTransactionReview { plan: RepairPlan },
     /// Confirma o plano atualmente exibido.
     ConfirmTransaction,
+    /// Confirma a revisão do plano de reparo identificado pelo fingerprint.
+    ConfirmRepairTransaction { fingerprint: u64 },
     /// Cancela a revisão sem autorizar operações.
     CancelTransaction,
+    /// Cancela somente a transação de reparo exibida.
+    CancelRepairTransaction { fingerprint: u64 },
     /// Encerra o chroot atual sem encerrar a aplicação.
     LeaveChroot,
     /// Evento de redimensionamento do terminal.
     TerminalResize,
     /// Tick periódico para timeouts/animations.
     Tick,
+    /// Inicia diagnóstico específico para seleção de reparo.
+    RunRepair {
+        candidate_idx: usize,
+        config: DiagnosticConfig,
+    },
+    /// Constrói e prepara um plano transacional após revisão do diagnóstico.
+    BuildRepairPlan {
+        candidate_idx: usize,
+        kind: RepairKind,
+    },
+    /// Retorna da seleção/resultado de reparo ao diagnóstico sem mutação.
+    BackToDiagnostic,
 }

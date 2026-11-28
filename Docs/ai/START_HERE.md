@@ -6,7 +6,7 @@
 
 CachyOS Boot Rescue é uma aplicação Rust de diagnóstico e recuperação de boot. Prioriza CachyOS/Arch e a preservação de dados; não presume firmware, layout de disco, ESP ou bootloader.
 
-**Estado:** Fases 1–6 concluídas; Fase 7 em andamento. A fonte de verdade e as limitações estão em [`CURRENT_STATUS.md`](CURRENT_STATUS.md).
+**Estado:** Fases 1–7 concluídas; Fase 8 concluída com ressalvas explícitas. A fonte de verdade e as limitações estão em [`CURRENT_STATUS.md`](CURRENT_STATUS.md).
 
 **Comandos:** na pasta `cachyos-boot-rescue/`, execute `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-targets` e `cargo build --locked`, conforme o escopo.
 

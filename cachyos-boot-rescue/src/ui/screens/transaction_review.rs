@@ -360,7 +360,7 @@ impl Screen for TransactionReviewScreen {
             .render(help_area, frame.buffer_mut());
     }
 
-    fn handle_input(&mut self, key: KeyEvent, _app: &AppModel) -> Option<AppCommand> {
+    fn handle_input(&mut self, key: KeyEvent, app: &AppModel) -> Option<AppCommand> {
         match key.code {
             KeyCode::Up => {
                 self.scroll_offset = self.scroll_offset.saturating_sub(1);
@@ -391,12 +391,24 @@ impl Screen for TransactionReviewScreen {
             }
             KeyCode::Char('y') => {
                 if self.has_reached_bottom {
-                    Some(AppCommand::ConfirmTransaction)
+                    Some(
+                        app.shared
+                            .repair_confirmation_fingerprint
+                            .map_or(AppCommand::ConfirmTransaction, |fingerprint| {
+                                AppCommand::ConfirmRepairTransaction { fingerprint }
+                            }),
+                    )
                 } else {
                     None
                 }
             }
-            KeyCode::Esc => Some(AppCommand::CancelTransaction),
+            KeyCode::Esc => Some(
+                app.shared
+                    .repair_confirmation_fingerprint
+                    .map_or(AppCommand::CancelTransaction, |fingerprint| {
+                        AppCommand::CancelRepairTransaction { fingerprint }
+                    }),
+            ),
             _ => None,
         }
     }

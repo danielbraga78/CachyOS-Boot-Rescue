@@ -899,6 +899,6 @@ A primeira faixa da Fase 8 pode começar somente depois de:
    **Concluída** somente depois dela.
 
 A aprovação do roadmap não substitui a leitura do diff. Até essa revisão, a
-Fase 7 permanece **Em andamento** no status canônico, e a Faixa A da Fase 8
+Fase 7 permanece **concluída** no status canônico, e a Faixa A da Fase 8
 não começa. A aprovação deste design é um gate separado da revisão humana do
 diff da Fase 7.

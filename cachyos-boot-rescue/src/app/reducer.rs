@@ -23,6 +23,19 @@ pub fn apply_transaction_review_command(model: &mut AppModel, command: &AppComma
             model.shared.confirmed_repair_plan = Some(plan);
             model.state = (**return_to).clone();
         }
+        AppCommand::ConfirmRepairTransaction { fingerprint } => {
+            let AppState::TransactionReview { return_to } = &model.state else {
+                return false;
+            };
+            if model.shared.repair_confirmation_fingerprint != Some(*fingerprint) {
+                return false;
+            }
+            let Some(plan) = model.shared.repair_plan.take() else {
+                return false;
+            };
+            model.shared.confirmed_repair_plan = Some(plan);
+            model.state = (**return_to).clone();
+        }
         AppCommand::CancelTransaction => {
             let AppState::TransactionReview { return_to } = &model.state else {
                 return false;
@@ -30,6 +43,31 @@ pub fn apply_transaction_review_command(model: &mut AppModel, command: &AppComma
             model.shared.repair_plan = None;
             model.shared.confirmed_repair_plan = None;
             model.state = (**return_to).clone();
+        }
+        AppCommand::CancelRepairTransaction { fingerprint } => {
+            let AppState::TransactionReview { return_to } = &model.state else {
+                return false;
+            };
+            if model.shared.repair_confirmation_fingerprint != Some(*fingerprint) {
+                return false;
+            }
+            model.shared.repair_plan = None;
+            model.shared.confirmed_repair_plan = None;
+            model.shared.repair_confirmation_fingerprint = None;
+            model.state = (**return_to).clone();
+        }
+        AppCommand::BackToDiagnostic => {
+            if matches!(
+                model.state,
+                AppState::RepairSelect { .. } | AppState::RepairValidation { .. }
+            ) {
+                model.state = AppState::Diagnostic;
+                model.shared.repair_plan = None;
+                model.shared.confirmed_repair_plan = None;
+                model.shared.repair_confirmation_fingerprint = None;
+            } else {
+                return false;
+            }
         }
         _ => return false,
     }
@@ -39,7 +77,7 @@ pub fn apply_transaction_review_command(model: &mut AppModel, command: &AppComma
 /// Reducer puro: recebe modelo e evento, retorna novo modelo e comandos a despachar.
 pub fn reduce(model: AppModel, event: AppEvent) -> (AppModel, Vec<AppCommand>) {
     let mut model = model;
-    let commands = Vec::new();
+    let mut commands = Vec::new();
 
     match event {
         AppEvent::DiscoveryCompleted(Ok(report)) => {
@@ -128,6 +166,81 @@ pub fn reduce(model: AppModel, event: AppEvent) -> (AppModel, Vec<AppCommand>) {
         }
         AppEvent::Tick => {
             // No-op
+        }
+        AppEvent::DiagnosticWithFindings {
+            result: Ok(run),
+            candidate_idx,
+            findings,
+        } => {
+            model.shared.diagnostic_report = Some(run);
+            model.state = AppState::RepairSelect {
+                candidate_idx,
+                findings,
+            };
+            model.operation = OperationState::Idle;
+        }
+        AppEvent::DiagnosticWithFindings { result: Err(e), .. } => {
+            model.state = AppState::Error {
+                message: e.to_string(),
+            };
+            model.operation = OperationState::Idle;
+        }
+        AppEvent::RepairPlanPrepared(Ok((plan, fingerprint))) => {
+            model.state = AppState::RepairProgress {
+                current_step: 0,
+                total_steps: plan.steps.len(),
+                plan: plan.clone(),
+            };
+            model.shared.repair_plan = Some(plan.clone());
+            model.shared.confirmed_repair_plan = None;
+            model.shared.repair_confirmation_fingerprint = Some(fingerprint);
+            commands.push(AppCommand::ShowTransactionReview { plan });
+            model.operation = OperationState::Idle;
+        }
+        AppEvent::RepairPlanPrepared(Err(error)) => {
+            model.state = AppState::Error {
+                message: error.to_string(),
+            };
+            model.operation = OperationState::Idle;
+        }
+        AppEvent::RepairTransactionCancelled => {
+            model.shared.repair_plan = None;
+            model.shared.confirmed_repair_plan = None;
+            model.shared.repair_confirmation_fingerprint = None;
+            model.state = AppState::Diagnostic;
+            model.operation = OperationState::Idle;
+        }
+        AppEvent::RepairCompleted(Ok(result)) => {
+            model.state = AppState::RepairValidation {
+                result,
+                validation: None,
+            };
+            model.shared.repair_plan = None;
+            model.shared.confirmed_repair_plan = None;
+            model.shared.repair_confirmation_fingerprint = None;
+            model.operation = OperationState::Idle;
+        }
+        AppEvent::RepairCompleted(Err(e)) => {
+            model.state = AppState::Error {
+                message: e.to_string(),
+            };
+            model.operation = OperationState::Idle;
+        }
+        AppEvent::RepairValidationCompleted(Ok(validation)) => {
+            if let AppState::RepairValidation {
+                validation: current,
+                ..
+            } = &mut model.state
+            {
+                *current = Some(validation);
+            }
+            model.operation = OperationState::Idle;
+        }
+        AppEvent::RepairValidationCompleted(Err(e)) => {
+            model.state = AppState::Error {
+                message: e.to_string(),
+            };
+            model.operation = OperationState::Idle;
         }
     }
 

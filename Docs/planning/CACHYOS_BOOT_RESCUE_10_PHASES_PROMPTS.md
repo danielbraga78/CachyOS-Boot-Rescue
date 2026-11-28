@@ -585,7 +585,7 @@ Copie esta lista para o acompanhamento do projeto:
 - [ ] Fase 5 — Interface TUI
 - [ ] Fase 6 — Diagnóstico
 - [ ] Fase 7 — Backup e rollback
-- [ ] Fase 8 — Reparadores GRUB e Limine
+- [ ] Fase 8 — Reparadores GRUB, Limine e initramfs
 - [ ] Fase 9 — Testes e segurança
 - [ ] Fase 10 — Pacman e releases
 

@@ -2,10 +2,12 @@
 
 use crate::app::model::{MountStage, OpId, OpKind};
 use crate::chroot::ChrootManager;
-use crate::diagnostic::types::DiagnosticRun;
+use crate::diagnostic::types::{DiagnosticRun, Finding};
 use crate::discovery::types::DiscoveryReport;
 use crate::error::Error;
 use crate::operations::backup::RepairPlan;
+use crate::repair::RepairResult;
+use crate::repair::ValidationResult;
 use crate::storage::MountPlan;
 use crate::storage::MountSession;
 
@@ -30,6 +32,22 @@ pub enum AppState {
     LogsReport,
     /// Revisão de um plano de reparo antes de qualquer execução.
     TransactionReview { return_to: Box<AppState> },
+    /// Reparação de bootloader em andamento.
+    RepairSelect {
+        candidate_idx: usize,
+        findings: Vec<Finding>,
+    },
+    /// Reparação de bootloader em execução.
+    RepairProgress {
+        current_step: usize,
+        total_steps: usize,
+        plan: RepairPlan,
+    },
+    /// Resultado da validação do reparo.
+    RepairValidation {
+        result: RepairResult,
+        validation: Option<ValidationResult>,
+    },
     /// Tela de erro.
     Error { message: String },
     /// Encerramento ordenado da aplicação.
@@ -53,6 +71,8 @@ pub struct SharedData {
     pub repair_plan: Option<RepairPlan>,
     /// Cópia exata do plano confirmado pelo usuário.
     pub confirmed_repair_plan: Option<RepairPlan>,
+    /// Fingerprint retornado pela transação para esta confirmação específica.
+    pub repair_confirmation_fingerprint: Option<u64>,
     /// ID da sessão.
     pub session_id: String,
     /// Último erro ocorrido.

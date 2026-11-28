@@ -1,9 +1,11 @@
 //! Eventos da aplicação (resultados/notificações).
 
 use crate::app::model::MountStage;
-use crate::diagnostic::types::DiagnosticRun;
+use crate::diagnostic::types::{DiagnosticRun, Finding};
 use crate::discovery::types::DiscoveryReport;
 use crate::error::Error;
+use crate::operations::backup::RepairPlan;
+use crate::repair::{RepairResult, ValidationResult};
 use crate::storage::MountPlan;
 use crate::storage::MountSession;
 use std::path::PathBuf;
@@ -41,4 +43,18 @@ pub enum AppEvent {
     TerminalResize,
     /// Tick periódico.
     Tick,
+    /// Diagnóstico concluído com achados e instalação selecionada para reparo.
+    DiagnosticWithFindings {
+        result: Result<DiagnosticRun, AppError>,
+        candidate_idx: usize,
+        findings: Vec<Finding>,
+    },
+    /// Plano com backup e confirmação preparados pela transação.
+    RepairPlanPrepared(Result<(RepairPlan, u64), AppError>),
+    /// Revisão cancelada; nenhuma operação mutável foi autorizada.
+    RepairTransactionCancelled,
+    /// Repario concluído com resultado.
+    RepairCompleted(Result<RepairResult, AppError>),
+    /// Validação de reparo concluída.
+    RepairValidationCompleted(Result<ValidationResult, AppError>),
 }

@@ -101,6 +101,9 @@ fn draw_footer(f: &mut Frame, app: &AppModel, area: Rect) {
         crate::app::AppState::LogsReport => default_bindings::logs_report(),
         crate::app::AppState::Error { .. } => default_bindings::error(),
         crate::app::AppState::Quit => default_bindings::welcome(),
+        crate::app::AppState::RepairSelect { .. } => default_bindings::diagnostic(),
+        crate::app::AppState::RepairProgress { .. } => default_bindings::transaction_review(),
+        crate::app::AppState::RepairValidation { .. } => default_bindings::welcome(),
     };
 
     let footer = HelpFooter::new().bindings(bindings).borders(true);

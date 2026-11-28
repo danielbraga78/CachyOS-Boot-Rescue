@@ -6,7 +6,7 @@ Aplicação Rust para diagnosticar e recuperar problemas de inicialização Linu
 
 Agentes: leia [`../AGENTS.md`](../AGENTS.md), [`ai/START_HERE.md`](ai/START_HERE.md) e o [status atual](ai/CURRENT_STATUS.md). Consulte o [mapa de documentação](ai/DOCUMENTATION_MAP.md) para localizar apenas os contratos relevantes à tarefa.
 
-O status canônico registra as Fases 1–6 concluídas e a Fase 7 em andamento. Não confunda implementação, testes automatizados e compatibilidade em hardware real.
+O status canônico registra as Fases 1–7 concluídas e a Fase 8 concluída com ressalvas explícitas. Não confunda implementação, testes automatizados e compatibilidade em hardware real.
 
 ## Documentação
 
