@@ -100,24 +100,26 @@ sudo pacman -R cachyos-boot-rescue
 
 ## Checklist de release
 
-- [ ] Tag `v0.1.0-test.1` criada no repositório
-- [ ] CI passa: `cargo fmt --check`, `cargo clippy`, `cargo test`, `cargo build --locked`
-- [ ] MSRV 1.99.0 compatível (`cargo +1.99.0 build --locked` e `test`)
+- [x] Tag `v0.1.0-test.1` criada no repositório
+- [x] CI passa: `cargo fmt --check`, `cargo clippy`, `cargo test`, `cargo build --locked`, `makepkg` e `namcap` (workflow run 46165902764)
+- [x] MSRV 1.99.0 compatível (`cargo +1.99.0 build --locked` e `test`; resultado local registrado no status)
 - [x] Pacote `.pkg.tar.zst` gerado com `makepkg`; `check()` passou
 - [x] Executar `namcap` em `PKGBUILD` e pacote; revisar e documentar os avisos
-- [ ] Checksums `.sha256` e `.sha512` gerados
+- [x] Checksums `.sha256` e `.sha512` gerados e publicados
 - [x] Instalação/remoção testada em rootfs descartável com pacman
 - [x] Binário funciona (`--version`, `--help`) a partir do pacote
 - [x] Nenhuma alteração de disco, EFI ou NVRAM no teste de rootfs descartável
-- [ ] `Docs/ai/CURRENT_STATUS.md` atualizado com evidências
+- [x] `Docs/ai/CURRENT_STATUS.md` atualizado com evidências
 - [ ] `CHANGELOG` atualizado
-- [ ] Pré-release de teste publicada no GitHub
+- [x] Pré-release de teste publicada no GitHub: [`v0.1.0-test.1`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.1)
 - [ ] AUR **não** publicado (pendente de decisão explícita do mantenedor)
 
 ## Limitações conhecidas
 
 - `namcap` não aponta erros; os avisos de diretórios vazios, dependências
   implícitas e `gcc-libs` foram revisados e documentados.
+- A pré-release `v0.1.0-test.1` está publicada para testes; ela não atesta
+  testes de VM nem compatibilidade real.
 - A validação de instalação/remoção foi executada em rootfs descartável com
   `fakeroot pacman`, não em VM UEFI completa.
 - Nenhuma publicação no AUR foi realizada.

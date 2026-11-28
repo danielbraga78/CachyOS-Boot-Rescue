@@ -234,6 +234,9 @@ VM UEFI.
 - `namcap` no pacote: avisos revisados para diretórios vazios intencionais
   (`/var/lib/`, `/var/log/`), dependências `libgcc`/`glibc` implicitamente
   satisfeitas e `gcc-libs` possivelmente desnecessário; sem erros reportados.
+- CI de release executado com sucesso: [workflow run 46165902764](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46165902764).
+- Pré-release de teste publicada: [`v0.1.0-test.1`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.1),
+  com pacote `.pkg.tar.zst` e checksums SHA-256/SHA-512.
 
 ### Limitações conhecidas
 
@@ -243,8 +246,8 @@ VM UEFI.
   pendentes; os testes em rootfs descartável não os substituem.
 - Validação de instalação executada em rootfs descartável, não em VM UEFI
   completa.
-- A tag-fonte `source-v0.1.0-test.1` fixa o tarball verificado do candidato;
-  a pré-release de teste ainda não foi publicada.
+- A pré-release é somente para validação de teste; não certifica
+  compatibilidade em VM nem deve ser tratada como release estável.
 - `cargo deny check` e `cargo audit` foram executados na Fase 9; advisories
   permitidos documentados em `deny.toml`.
 
@@ -253,6 +256,4 @@ VM UEFI.
 - Executar e registrar os cenários de instalação, atualização e remoção em VM
   Arch/CachyOS descartável, incluindo evidências de que discos, EFI e NVRAM
   não são alterados.
-- Completar a validação do workflow de release e publicar a pré-release de
-  teste após o build CI. A publicação no AUR continua fora de escopo e não
-  autorizada.
+- A publicação no AUR continua fora de escopo e não autorizada.

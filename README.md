@@ -58,6 +58,9 @@ installable with `pacman -U`. It is a pre-release for disposable VM testing,
 not a stable release. Installing or removing the package does not modify
 disks, EFI, NVRAM, or perform boot repairs.
 
+Download the package and verify its checksums from the
+[v0.1.0-test.1 GitHub pre-release](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.1).
+
 ```bash
 # Install
 sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst
