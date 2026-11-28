@@ -9,13 +9,13 @@ futura submissão ao AUR. Não é um guia de usuário; para instalação, consul
 
 - **Pacote:** `cachyos-boot-rescue`
 - **Versão:** `0.1.0` (sincronizada com `cachyos-boot-rescue/Cargo.toml`)
-- **Release:** `2` (candidato de teste)
+- **Release:** `3` (candidato de teste)
 - **Arquitetura:** `x86_64`
 - **Licença:** MIT OR Apache-2.0
 - **Mantenedor:** Daniel Braga <danielbragaalves0@gmail.com>
 - **URL:** https://github.com/danielbraga78/CachyOS-Boot-Rescue
 - **Formato:** `.pkg.tar.zst` (zstd-compressed tar)
-- **Instalação:** `sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst`
+- **Instalação:** `sudo pacman -U cachyos-boot-rescue-0.1.0-3-x86_64.pkg.tar.zst`
 
 ## Arquivos de empacotamento
 
@@ -36,14 +36,14 @@ pré-remoção ou gatilhos systemd.
 |-------|-------|---------------|
 | `pkgname` | `cachyos-boot-rescue` | Mesmo nome do crate Cargo |
 | `pkgver` | `0.1.0` | Sincronizado com `Cargo.toml` |
-| `pkgrel` | `2` | Segundo empacotamento Arch; candidato de teste |
+| `pkgrel` | `3` | Terceiro empacotamento Arch; candidato de teste |
 | `arch` | `x86_64` | Binário nativo compilado para x86-64 |
 | `license` | `MIT` `Apache-2.0` | Declaração em `Cargo.toml` |
 | `url` | `https://github.com/danielbraga78/CachyOS-Boot-Rescue` | Repositório upstream |
 | `depends` | `gcc-libs` | Binário vincula `libgcc_s.so.1` (ldd confirmado) |
 | `makedepends` | `cargo` `rust` | Necessários para compilar a partir da fonte |
 | `optdepends` | `grub`, `limine`, `mkinitcpio`, `efibootmgr` | Ferramentas de bootloader opcionais, detectadas em tempo de execução |
-| `source` | Tag-fonte imutável do GitHub (`source-v$pkgver-test.1`) | Fonte verificada por sha256 |
+| `source` | Tag-fonte imutável do GitHub (`source-v$pkgver-test.2`) | Fonte verificada por sha256 |
 
 ## Dependências
 
@@ -92,8 +92,10 @@ conforme configurado pelo operador.
 ## Build com dependências travadas
 
 - `cargo build --release --locked` usa as versões exatas de `Cargo.lock`.
-- O `PKGBUILD` usa fonte imutável (tag GitHub `source-v$pkgver-test.1`) com checksum
+- O `PKGBUILD` usa fonte imutável (tag GitHub `source-v$pkgver-test.2`) com checksum
   sha256 verificado.
+- `options=('!debug')` impede a geração/publicação do pacote separado `-debug`;
+  o artefato de release contém o executável instalável.
 - `cargo clippy --all-targets --all-features -- -D warnings` e
   `cargo fmt --check` são executados no CI antes do empacotamento.
 - A reprodução byte-a-byte do pacote ainda não foi certificada; metadados de

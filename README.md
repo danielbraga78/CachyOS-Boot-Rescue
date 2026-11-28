@@ -59,14 +59,14 @@ not a stable release. Installing or removing the package does not modify
 disks, EFI, NVRAM, or perform boot repairs.
 
 Download the package and verify its checksums from the
-[v0.1.0-test.1 GitHub pre-release](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.1).
+[v0.1.0-test.2 GitHub pre-release](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.2).
 
 ```bash
 # Install
-sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst
+sudo pacman -U cachyos-boot-rescue-0.1.0-3-x86_64.pkg.tar.zst
 
 # Upgrade
-sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst
+sudo pacman -U cachyos-boot-rescue-0.1.0-3-x86_64.pkg.tar.zst
 
 # Remove
 sudo pacman -R cachyos-boot-rescue

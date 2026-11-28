@@ -11,7 +11,7 @@ usuário; para instalação, consulte `Docs/README.md`.
 - **Release Arch:** `pkgrel` começa em `1` e é incrementado a cada
   empacotamento da mesma versão upstream.
 - **Tags:** `v<versão>` para releases estáveis e `v<versão>-test.<n>` para
-  pré-releases de teste (ex: `v0.1.0-test.1`).
+  pré-releases de teste (ex: `v0.1.0-test.2`).
 - **Disponibilização:** pacote `.pkg.tar.zst` via release no GitHub.
 - **AUR:** preparados os artefatos, mas a publicação no AUR permanece manual
   e não é automatizada.
@@ -36,6 +36,9 @@ Cada release gera:
 | `*.pkg.tar.zst.sha512` | Checksum SHA-512 do pacote |
 | `checksums.sha256` | Agregado de todos os SHA-256 |
 | `checksums.sha512` | Agregado de todos os SHA-512 |
+
+O PKGBUILD desativa o split de símbolos de depuração (`!debug`), evitando
+publicar um pacote `-debug` separado que não contém o executável.
 
 O pacote inclui:
 
@@ -63,18 +66,18 @@ a tag anterior. Elas incluem:
 ## Exemplo de notas de versão (modelo)
 
 ```
-# CachyOS Boot Rescue 0.1.0-test.1
+# CachyOS Boot Rescue 0.1.0-test.2
 
 ## Instalação
 
 ```bash
-sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst
+sudo pacman -U cachyos-boot-rescue-0.1.0-3-x86_64.pkg.tar.zst
 ```
 
 ## Atualização
 
 ```bash
-sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst
+sudo pacman -U cachyos-boot-rescue-0.1.0-3-x86_64.pkg.tar.zst
 ```
 
 ## Remoção

@@ -1,7 +1,7 @@
 # Maintainer: Daniel Braga <danielbragaalves0@gmail.com>
 pkgname=cachyos-boot-rescue
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 epoch=
 pkgdesc="Read-first Linux boot diagnosis and recovery planning for CachyOS and Arch Linux"
 arch=('x86_64')
@@ -20,29 +20,29 @@ provides=()
 conflicts=()
 replaces=()
 backup=()
-options=()
+options=('!debug')
 install=
 # Source is an immutable GitHub tag archive, verified by sha256 below.
-source=("$pkgname-$pkgver.tar.gz::https://github.com/danielbraga78/CachyOS-Boot-Rescue/archive/refs/tags/source-v$pkgver-test.1.tar.gz")
+source=("$pkgname-$pkgver.tar.gz::https://github.com/danielbraga78/CachyOS-Boot-Rescue/archive/refs/tags/source-v$pkgver-test.2.tar.gz")
 noextract=()
-sha256sums=('3794a154b6ee67468fd680093059ecb6f46c40d2a49589e65e52dbed20d8ecf2')
+sha256sums=('4dd3ca264115f659f9e06a9420bd73b24e31bca24c09bb041cb794ddfe8e67fb')
 sha512sums=()
 
 validpgpkeys=()
 
 build() {
-  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.1/cachyos-boot-rescue"
+  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2/cachyos-boot-rescue"
   cargo build --release --locked
 }
 
 check() {
-  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.1/cachyos-boot-rescue"
+  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2/cachyos-boot-rescue"
   cargo test --all-targets --locked
 }
 
 package() {
-  local crate_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.1/cachyos-boot-rescue"
-  local root_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.1"
+  local crate_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2/cachyos-boot-rescue"
+  local root_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.2"
 
   # Binary in the standard executable path.
   install -Dm755 "$crate_dir/target/release/cachyos-boot-rescue" \

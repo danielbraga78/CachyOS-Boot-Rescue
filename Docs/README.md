@@ -50,15 +50,15 @@ Linux (`.pkg.tar.zst`), instalável com `pacman -U`. Não é uma release estáve
 Instalar ou remover o pacote não modifica discos, EFI, NVRAM nem executa
 reparos.
 
-Baixe o pacote e confira os checksums na
-[pré-release `v0.1.0-test.1` do GitHub](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.1).
+Baixe o pacote principal (sem sufixo `-debug`) e confira os checksums na
+[pré-release `v0.1.0-test.2` do GitHub](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.2).
 
 ```bash
 # Instalar
-sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst
+sudo pacman -U cachyos-boot-rescue-0.1.0-3-x86_64.pkg.tar.zst
 
 # Atualizar
-sudo pacman -U cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst
+sudo pacman -U cachyos-boot-rescue-0.1.0-3-x86_64.pkg.tar.zst
 
 # Remover
 sudo pacman -R cachyos-boot-rescue
