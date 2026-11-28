@@ -207,6 +207,27 @@ fn test_export_report_without_logging() {
     assert!(stdout.contains("Relatório exportado para:"));
     // Verifica que o arquivo foi criado
     assert!(output_path.exists() || dir.path().join("report.tar-1.gz").exists());
+
+    let report_path = if output_path.exists() {
+        output_path
+    } else {
+        dir.path().join("report.tar-1.gz")
+    };
+    let file = fs::File::open(report_path).unwrap();
+    let decoder = flate2::read::GzDecoder::new(file);
+    let mut archive = tar::Archive::new(decoder);
+    let entries = archive.entries().unwrap();
+    let names: Vec<_> = entries
+        .map(|entry| {
+            entry
+                .unwrap()
+                .path()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(names, ["report.json", "metadata.json"]);
 }
 
 /// Testa configuração com data_dir perigoso é rejeitada.

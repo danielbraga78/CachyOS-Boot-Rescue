@@ -48,6 +48,30 @@ fn parses_sata_disk_and_nested_partitions() {
 }
 
 #[test]
+fn parses_lsblk_physical_and_logical_sector_columns() {
+    let json = r#"{
+        "blockdevices": [{
+            "name": "sda",
+            "path": "/dev/sda",
+            "type": "disk",
+            "phy-sec": "4096",
+            "log-sec": "512"
+        }]
+    }"#;
+
+    let devices = parse_lsblk_json(&CommandOutput {
+        exit_code: 0,
+        stdout: json.to_owned(),
+        stderr: String::new(),
+        timed_out: false,
+    })
+    .expect("lsblk JSON with supported sector columns should parse");
+
+    assert_eq!(devices[0].sector_size, Some(4096));
+    assert_eq!(devices[0].logical_sector_size, Some(512));
+}
+
+#[test]
 fn parses_nvme_device_names_and_filesystems() {
     let devices = fixture_devices(include_str!("fixtures/lsblk/nvme.json"));
 

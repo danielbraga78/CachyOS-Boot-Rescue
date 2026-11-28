@@ -754,6 +754,7 @@ impl LoggingInstance {
                 .map_err(|e| Error::internal_with_source("Falha ao criar header tar", e))?;
             header.set_size(json.len() as u64);
             header.set_mode(0o644);
+            header.set_cksum();
             tar.append(&header, &json[..]).map_err(|e| {
                 Error::internal_with_source("Falha ao adicionar relatório ao tar", e)
             })?;
@@ -767,6 +768,7 @@ impl LoggingInstance {
             })?;
             header.set_size(metadata_json.len() as u64);
             header.set_mode(0o644);
+            header.set_cksum();
             tar.append(&header, &metadata_json[..]).map_err(|e| {
                 Error::internal_with_source("Falha ao adicionar metadata ao tar", e)
             })?;

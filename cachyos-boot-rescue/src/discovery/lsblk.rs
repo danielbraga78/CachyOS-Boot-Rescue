@@ -31,8 +31,10 @@ struct LsblkDevice {
     #[serde(rename = "type")]
     device_type: String,
     size: Option<serde_json::Value>,
-    sectorsize: Option<serde_json::Value>,
-    logicalsectorsize: Option<serde_json::Value>,
+    #[serde(rename = "phy-sec")]
+    sector_size: Option<serde_json::Value>,
+    #[serde(rename = "log-sec")]
+    logical_sector_size: Option<serde_json::Value>,
     model: Option<String>,
     serial: Option<String>,
     vendor: Option<String>,
@@ -59,7 +61,7 @@ pub fn run_lsblk(config: &CommandConfig) -> Result<CommandOutput> {
         "--json",
         "--bytes",
         "--output",
-        "NAME,PATH,MAJ:MIN,TYPE,SIZE,SECTORSIZE,LOGICAL_SECTOR_SIZE,MODEL,SERIAL,VENDOR,ROTA,RM,RO,FSTYPE,LABEL,UUID,PARTUUID,PARTTYPE,PARTTYPENAME,MOUNTPOINT,MOUNTPOINTS,MOUNTOPTIONS,PKNAME,PTTYPE",
+        "NAME,PATH,MAJ:MIN,TYPE,SIZE,LOG-SEC,PHY-SEC,MODEL,SERIAL,VENDOR,ROTA,RM,RO,FSTYPE,LABEL,UUID,PARTUUID,PARTTYPE,PARTTYPENAME,MOUNTPOINT,MOUNTPOINTS,PKNAME,PTTYPE",
         "--paths",
     ];
 
@@ -268,9 +270,9 @@ fn parse_lsblk_device_with_parent_removable(
 
     let size = device.size.as_ref().and_then(parse_u64);
 
-    let sector_size = device.sectorsize.as_ref().and_then(parse_u32);
+    let sector_size = device.sector_size.as_ref().and_then(parse_u32);
 
-    let logical_sector_size = device.logicalsectorsize.as_ref().and_then(parse_u32);
+    let logical_sector_size = device.logical_sector_size.as_ref().and_then(parse_u32);
 
     let model = device.model.filter(|s| !s.is_empty());
     let serial = device.serial.filter(|s| !s.is_empty());
@@ -418,6 +420,53 @@ pub fn get_lsblk_version() -> Result<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn run_lsblk_requests_supported_columns() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let lsblk_path = temp_dir.path().join("lsblk");
+        let args_path = temp_dir.path().join("args");
+        std::fs::write(
+            &lsblk_path,
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$CAPTURE_ARGS\"\nprintf '%s\\n' '{\"blockdevices\":[]}'\n",
+        )
+        .unwrap();
+        let mut permissions = std::fs::metadata(&lsblk_path).unwrap().permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&lsblk_path, permissions).unwrap();
+
+        let config = CommandConfig {
+            timeout_secs: 5,
+            max_output_bytes: 1024,
+            env_vars: std::collections::HashMap::from([
+                (
+                    "PATH".to_string(),
+                    temp_dir.path().to_string_lossy().into_owned(),
+                ),
+                (
+                    "CAPTURE_ARGS".to_string(),
+                    args_path.to_string_lossy().into_owned(),
+                ),
+            ]),
+        };
+
+        let output = run_lsblk(&config).unwrap();
+        assert_eq!(output.exit_code, 0);
+
+        let args = std::fs::read_to_string(args_path).unwrap();
+        let args: Vec<_> = args.lines().collect();
+        assert_eq!(
+            args,
+            [
+                "--json",
+                "--bytes",
+                "--output",
+                "NAME,PATH,MAJ:MIN,TYPE,SIZE,LOG-SEC,PHY-SEC,MODEL,SERIAL,VENDOR,ROTA,RM,RO,FSTYPE,LABEL,UUID,PARTUUID,PARTTYPE,PARTTYPENAME,MOUNTPOINT,MOUNTPOINTS,PKNAME,PTTYPE",
+                "--paths",
+            ]
+        );
+    }
 
     #[test]
     fn test_parse_maj_min() {
