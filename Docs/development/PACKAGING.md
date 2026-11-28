@@ -89,13 +89,15 @@ Nenhum arquivo de log é criado no momento da instalação. Os diretórios de
 dados e log são criados vazios; o aplicativo os utiliza em tempo de execução
 conforme configurado pelo operador.
 
-## Build reproduzível
+## Build com dependências travadas
 
-- `cargo build --release --locked` garante versões exatas de `Cargo.lock`.
+- `cargo build --release --locked` usa as versões exatas de `Cargo.lock`.
 - O `PKGBUILD` usa fonte imutável (tag GitHub `source-v$pkgver-test.1`) com checksum
   sha256 verificado.
 - `cargo clippy --all-targets --all-features -- -D warnings` e
   `cargo fmt --check` são executados no CI antes do empacotamento.
+- A reprodução byte-a-byte do pacote ainda não foi certificada; metadados de
+  build podem variar conforme ambiente e horário.
 
 ## O que o pacote NÃO faz
 
@@ -119,8 +121,9 @@ O workflow `.github/workflows/release.yml` é disparado por push de tag
 1. Executa `cargo fmt --check`, `cargo clippy`, `cargo test --all-targets`.
 2. Compila `cargo build --release --locked`.
 3. Gera o `.pkg.tar.zst` com `makepkg`.
-4. Gera checksums `.sha256` e `.sha512`.
-5. Cria uma release no GitHub com o pacote, checksums e notas automáticas.
+4. Executa `namcap` sobre PKGBUILD e pacote.
+5. Gera checksums `.sha256` e `.sha512`.
+6. Cria uma release no GitHub com o pacote, checksums e notas automáticas.
 
 A publicação no AUR permanece manual e **não** é automatizada. Não há
 assinatura de pacotes nem repositório próprio neste escopo.
@@ -131,9 +134,9 @@ Os artefatos em `packaging/` estão prontos para revisão futura no AUR:
 
 - `namcap` foi executado no PKGBUILD e no candidato `0.1.0-2`. O PKGBUILD
   não gerou avisos; o pacote gerou avisos sobre diretórios vazios
-  `/var/lib/` e `/var/log/` (intencionais) e dependências implícitas
-  `libgcc`/`glibc`. `gcc-libs` permanece declarado porque o binário vincula
-  `libgcc_s.so.1`.
+  `/var/lib/` e `/var/log/` (intencionais), dependências implícitas
+  `libgcc`/`glibc` e `gcc-libs` possivelmente desnecessário. `gcc-libs`
+  permanece declarado porque o binário vincula `libgcc_s.so.1`.
 - `.SRCINFO` gerado e sincronizado com o `PKGBUILD`.
 - Fonte verificada por checksum de tag imutável.
 - Dependências mínimas e declaradas.

@@ -27,7 +27,7 @@ jobs:
       image: archlinux:base-devel
     steps:
       - name: Install build tools
-        run: pacman -Syu --noconfirm --needed base-devel git rust
+        run: pacman -Syu --noconfirm --needed base-devel git rust rustfmt clippy namcap
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -55,10 +55,18 @@ jobs:
           useradd --create-home builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
 
+      - name: Verify package metadata
+        working-directory: ./packaging
+        run: runuser -u builder -- makepkg --printsrcinfo | diff -u .SRCINFO -
+
       - name: Build Arch package (.pkg.tar.zst)
         working-directory: ./packaging
         run: |
           runuser -u builder -- makepkg --cleanbuild --noconfirm --nodeps
+
+      - name: Run namcap
+        working-directory: ./packaging
+        run: namcap PKGBUILD *.pkg.tar.zst
 
       - name: Generate checksums
         working-directory: ./packaging

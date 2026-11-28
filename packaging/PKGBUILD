@@ -1,0 +1,70 @@
+# Maintainer: Daniel Braga <danielbragaalves0@gmail.com>
+pkgname=cachyos-boot-rescue
+pkgver=0.1.0
+pkgrel=2
+epoch=
+pkgdesc="Read-first Linux boot diagnosis and recovery planning for CachyOS and Arch Linux"
+arch=('x86_64')
+url="https://github.com/danielbraga78/CachyOS-Boot-Rescue"
+license=('MIT' 'Apache-2.0')
+groups=()
+depends=('gcc-libs')
+makedepends=('cargo' 'rust')
+checkdepends=()
+# Bootloader tools are detected at runtime; their absence is not fatal.
+optdepends=('grub: GRUB bootloader repair operations'
+            'limine: Limine bootloader repair operations'
+            'mkinitcpio: initramfs regeneration via mkinitcpio -P'
+            'efibootmgr: EFI NVRAM entry inspection (read-only)')
+provides=()
+conflicts=()
+replaces=()
+backup=()
+options=()
+install=
+# Source is an immutable GitHub tag archive, verified by sha256 below.
+source=("$pkgname-$pkgver.tar.gz::https://github.com/danielbraga78/CachyOS-Boot-Rescue/archive/refs/tags/source-v$pkgver-test.1.tar.gz")
+noextract=()
+sha256sums=('3794a154b6ee67468fd680093059ecb6f46c40d2a49589e65e52dbed20d8ecf2')
+sha512sums=()
+
+validpgpkeys=()
+
+build() {
+  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.1/cachyos-boot-rescue"
+  cargo build --release --locked
+}
+
+check() {
+  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.1/cachyos-boot-rescue"
+  cargo test --all-targets --locked
+}
+
+package() {
+  local crate_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.1/cachyos-boot-rescue"
+  local root_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.1"
+
+  # Binary in the standard executable path.
+  install -Dm755 "$crate_dir/target/release/cachyos-boot-rescue" \
+    "$pkgdir/usr/bin/cachyos-boot-rescue"
+
+  # Licenses (dual MIT / Apache-2.0 as declared in Cargo.toml).
+  install -Dm644 "$crate_dir/LICENSE-MIT" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+  install -Dm644 "$crate_dir/LICENSE-APACHE" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
+
+  # Documentation (lives at the repository root, outside the crate subdir).
+  install -Dm644 "$root_dir/README.md" \
+    "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 "$root_dir/README.pt-BR.md" \
+    "$pkgdir/usr/share/doc/$pkgname/README.pt-BR.md"
+  install -Dm644 "$root_dir/CONTRIBUTING.md" \
+    "$pkgdir/usr/share/doc/$pkgname/CONTRIBUTING.md"
+
+  # Runtime data directory. No files are created at install time.
+  install -dm755 "$pkgdir/var/lib/$pkgname"
+
+  # Log directory. No log files are created at install time.
+  install -dm755 "$pkgdir/var/log/$pkgname"
+}

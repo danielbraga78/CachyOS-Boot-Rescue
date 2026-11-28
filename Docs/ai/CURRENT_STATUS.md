@@ -183,8 +183,9 @@ VM UEFI.
 3. **PKGBUILD:** `packaging/PKGBUILD` criado seguindo padrões Arch, com fonte
    imutável (tag GitHub `source-v$pkgver-test.1`) verificada por sha256.
 
-4. **Build reproduzível:** `cargo build --release --locked` usado no PKGBUILD.
-   Não há download dinâmico de dependências além de `Cargo.lock`.
+4. **Build com dependências travadas:** `cargo build --release --locked`
+   usado no PKGBUILD. Não há download dinâmico de dependências além de
+   `Cargo.lock`; reprodução byte-a-byte ainda não foi certificada.
 
 5. **Instalação FHS:** binário em `/usr/bin/`, licenças em
    `/usr/share/licenses/`, documentação em `/usr/share/doc/`,
@@ -215,6 +216,9 @@ VM UEFI.
 
 - `.pkg.tar.zst` candidato gerado com `makepkg`:
   `cachyos-boot-rescue-0.1.0-2-x86_64.pkg.tar.zst`.
+- `makepkg --force --cleanbuild --noconfirm` ✅; checksum do source tag
+  verificado e `check()` passou: 464 testes, 0 falhas.
+- Binário extraído do pacote: `--version` e `--help` executaram com sucesso.
 - Instalação, atualização (0.1.0-1 → 0.1.0-2) e remoção testadas com
   `pacman -U` / `pacman -R` em rootfs descartável (`fakeroot`).
 - Binário funciona após instalação: `--version` → `cachyos-boot-rescue 0.1.0`.
@@ -228,8 +232,8 @@ VM UEFI.
   `cargo +1.99.0 test --all-targets` ✅
 - `namcap packaging/PKGBUILD`: sem avisos.
 - `namcap` no pacote: avisos revisados para diretórios vazios intencionais
-  (`/var/lib/`, `/var/log/`) e dependências `libgcc`/`glibc` implicitamente
-  satisfeitas; sem erros reportados.
+  (`/var/lib/`, `/var/log/`), dependências `libgcc`/`glibc` implicitamente
+  satisfeitas e `gcc-libs` possivelmente desnecessário; sem erros reportados.
 
 ### Limitações conhecidas
 
@@ -239,8 +243,7 @@ VM UEFI.
   pendentes; os testes em rootfs descartável não os substituem.
 - Validação de instalação executada em rootfs descartável, não em VM UEFI
   completa.
-- A tag-fonte `source-v0.1.0-test.1` será usada para fixar e verificar o
-  tarball do candidato;
+- A tag-fonte `source-v0.1.0-test.1` fixa o tarball verificado do candidato;
   a pré-release de teste ainda não foi publicada.
 - `cargo deny check` e `cargo audit` foram executados na Fase 9; advisories
   permitidos documentados em `deny.toml`.

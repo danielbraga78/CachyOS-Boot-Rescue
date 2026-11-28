@@ -93,8 +93,8 @@ sudo pacman -R cachyos-boot-rescue
 - Reparos de boot (GRUB, Limine, initramfs) não foram validados em VM UEFI
   descartável nem em hardware real.
 - `namcap` executado: o PKGBUILD não gerou avisos; o pacote gerou avisos
-  sobre diretórios vazios intencionais e dependências `libgcc`/`glibc`
-  implicitamente satisfeitas.
+  sobre diretórios vazios intencionais, dependências `libgcc`/`glibc`
+  implicitamente satisfeitas e `gcc-libs` possivelmente desnecessário.
 - Publicação no AUR não realizada (pendente de decisão do mantenedor).
 ```
 
@@ -103,12 +103,12 @@ sudo pacman -R cachyos-boot-rescue
 - [ ] Tag `v0.1.0-test.1` criada no repositório
 - [ ] CI passa: `cargo fmt --check`, `cargo clippy`, `cargo test`, `cargo build --locked`
 - [ ] MSRV 1.99.0 compatível (`cargo +1.99.0 build --locked` e `test`)
-- [ ] Pacote `.pkg.tar.zst` gerado com `makepkg`
+- [x] Pacote `.pkg.tar.zst` gerado com `makepkg`; `check()` passou
 - [x] Executar `namcap` em `PKGBUILD` e pacote; revisar e documentar os avisos
 - [ ] Checksums `.sha256` e `.sha512` gerados
-- [ ] Instalação/remoção testada em rootfs descartável com pacman
-- [ ] Binário funciona após instalação (`--version`, `--help`)
-- [ ] Nenhuma alteração de disco, EFI ou NVRAM durante instalação/remoção
+- [x] Instalação/remoção testada em rootfs descartável com pacman
+- [x] Binário funciona (`--version`, `--help`) a partir do pacote
+- [x] Nenhuma alteração de disco, EFI ou NVRAM no teste de rootfs descartável
 - [ ] `Docs/ai/CURRENT_STATUS.md` atualizado com evidências
 - [ ] `CHANGELOG` atualizado
 - [ ] Pré-release de teste publicada no GitHub
@@ -116,8 +116,8 @@ sudo pacman -R cachyos-boot-rescue
 
 ## Limitações conhecidas
 
-- `namcap` não aponta erros; os avisos de diretórios vazios e dependências
-  implícitas foram revisados e documentados.
+- `namcap` não aponta erros; os avisos de diretórios vazios, dependências
+  implícitas e `gcc-libs` foram revisados e documentados.
 - A validação de instalação/remoção foi executada em rootfs descartável com
   `fakeroot pacman`, não em VM UEFI completa.
 - Nenhuma publicação no AUR foi realizada.
