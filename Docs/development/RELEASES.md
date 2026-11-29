@@ -158,7 +158,12 @@ sudo pacman -R cachyos-boot-rescue
   `cachyos-boot-rescue-0.1.0-5-x86_64.pkg.tar.zst`; o binário extraído
   respondeu `cachyos-boot-rescue 0.1.0`.
 - [x] `namcap` não reportou erros; somente os avisos já documentados.
-- [ ] Workflow de release e publicação dos assets pendentes.
+- [x] Workflow de release passou integralmente:
+  [46266349548](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46266349548).
+- [x] Pré-release publicada:
+  [`v0.1.0-test.4`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.4),
+  com pacote `.pkg.tar.zst` e checksums SHA-256/SHA-512; assets baixados e
+  verificados.
 - [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
 
 ## Limitações conhecidas

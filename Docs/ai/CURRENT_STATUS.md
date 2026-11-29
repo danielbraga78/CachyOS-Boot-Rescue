@@ -297,8 +297,14 @@ VM UEFI.
   respondeu `cachyos-boot-rescue 0.1.0`.
 - `namcap` não reportou erros; apenas avisos já documentados sobre diretórios
   vazios e dependências implicitamente satisfeitas.
-- Workflow de release, publicação dos assets e validação de instalação ainda
-  pendentes.
+- Workflow passou integralmente: [run 46266349548](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46266349548).
+- Pré-release publicada: [`v0.1.0-test.4`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.4),
+  com `cachyos-boot-rescue-0.1.0-5-x86_64.pkg.tar.zst` e checksums SHA-256 e
+  SHA-512. Os assets foram baixados e verificados; SHA-256 do pacote:
+  `04ad4dbe896ba94acbc63d7ae95cc77ce04f105f36ff6314a9bd6bdcfb88e004`.
+- Metadados publicados confirmam `0.1.0-5`, `x86_64` e dependência `gcc-libs`;
+  o binário extraído responde `cachyos-boot-rescue 0.1.0`.
+- Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
 
 ### Limitações conhecidas
 
