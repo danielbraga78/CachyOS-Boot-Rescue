@@ -166,6 +166,31 @@ sudo pacman -R cachyos-boot-rescue
   verificados.
 - [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
 
+### Candidato de pré-release `v0.1.0-test.5`
+
+- [x] Navegação entre achados, visualização rolável de detalhes e acesso às
+  opções de reparo foram corrigidos; nenhuma operação de reparo é executada
+  automaticamente.
+- [x] A tela de logs permite salvar o log sanitizado da sessão no diretório
+  atual do terminal, com nome único e feedback visível de sucesso/erro.
+- [x] Tag-fonte imutável `source-v0.1.0-test.5.1` publicada; SHA-256 do
+  arquivo-fonte `30e567249863a12e921f690648801a47c7712dc80513a448bc2291b7a33b0dc8`.
+- [x] `cargo fmt --check`, Clippy, `cargo test --all-targets` e
+  `cargo build --locked` passaram localmente; CI passou incluindo MSRV 1.99.0:
+  [46271475616](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46271475616).
+- [x] `makepkg --cleanbuild --noconfirm --nodeps` passou, incluindo `check()`,
+  e gerou `cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst`; o binário
+  respondeu `cachyos-boot-rescue 0.1.0`.
+- [x] `namcap` não reportou erros; apenas os avisos já documentados sobre
+  diretórios vazios e dependências implicitamente satisfeitas.
+- [x] Metadados do pacote confirmam `0.1.0-6`, `x86_64`, dependência
+  `gcc-libs` e somente o binário instalável, sem pacote `-debug`.
+- [x] SHA-256 do pacote local:
+  `f6705402e6a002db0e47255d8f646c4165adf1c5826f1fe47a7c5702ffe74072`.
+- [ ] Release `v0.1.0-test.5`, workflow e verificação dos assets publicados
+  pendentes.
+- [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
+
 ## Limitações conhecidas
 
 - `namcap` não aponta erros; os avisos de diretórios vazios, dependências

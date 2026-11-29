@@ -306,6 +306,30 @@ VM UEFI.
   o binário extraído responde `cachyos-boot-rescue 0.1.0`.
 - Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
 
+### Candidato de pré-release `v0.1.0-test.5` (`pkgrel=6`)
+
+- Corrigidas a navegação entre achados e a abertura dos detalhes roláveis no
+  diagnóstico de bootloader; a tecla `r` abre as opções de reparo sem iniciar
+  uma operação automaticamente.
+- A tela de logs oferece `l` para exportar o log sanitizado da sessão ao
+  diretório de trabalho atual, com nome único e feedback visível de sucesso
+  ou falha.
+- Tag-fonte imutável `source-v0.1.0-test.5.1` publicada; SHA-256 do arquivo:
+  `30e567249863a12e921f690648801a47c7712dc80513a448bc2291b7a33b0dc8`.
+- Formatação, Clippy, `cargo test --all-targets` e `cargo build --locked`
+  passaram localmente. CI passou, incluindo MSRV 1.99.0:
+  [46271475616](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46271475616).
+- `makepkg --cleanbuild --noconfirm --nodeps` passou com `check()` e gerou
+  `cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst`; o binário extraído respondeu
+  `cachyos-boot-rescue 0.1.0`.
+- `namcap` não reportou erros; somente os avisos documentados. Metadados
+  confirmam `0.1.0-6`, `x86_64`, `gcc-libs` e ausência de pacote `-debug`.
+- SHA-256 do pacote local:
+  `f6705402e6a002db0e47255d8f646c4165adf1c5826f1fe47a7c5702ffe74072`.
+- Publicação da tag `v0.1.0-test.5`, workflow e verificação dos assets
+  pendentes. Validação de instalação em rootfs descartável e VM UEFI também
+  permanece pendente.
+
 ### Limitações conhecidas
 
 - Publicação no AUR **não** realizada (pendente de decisão explícita do
