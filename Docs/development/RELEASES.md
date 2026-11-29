@@ -187,8 +187,16 @@ sudo pacman -R cachyos-boot-rescue
   `gcc-libs` e somente o binário instalável, sem pacote `-debug`.
 - [x] SHA-256 do pacote local:
   `f6705402e6a002db0e47255d8f646c4165adf1c5826f1fe47a7c5702ffe74072`.
-- [ ] Release `v0.1.0-test.5`, workflow e verificação dos assets publicados
-  pendentes.
+- [x] Workflow de release passou integralmente:
+  [46272822568](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46272822568).
+- [x] Pré-release publicada:
+  [`v0.1.0-test.5`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.5),
+  com `.pkg.tar.zst` e checksums SHA-256/SHA-512.
+- [x] Assets baixados e ambos os checksums verificados; metadados confirmam
+  `0.1.0-6`, `x86_64`, dependência `gcc-libs`, e o binário extraído responde
+  `cachyos-boot-rescue 0.1.0`.
+- [x] SHA-256 do pacote publicado:
+  `f9ed6635949fcd25916ecd522c2e694fc69112ac7d1412b9c18e59bc5b37694b`.
 - [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
 
 ## Limitações conhecidas
