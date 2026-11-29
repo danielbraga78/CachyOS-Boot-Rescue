@@ -139,7 +139,26 @@ sudo pacman -R cachyos-boot-rescue
   respondeu `cachyos-boot-rescue 0.1.0`.
 - [x] `namcap` não reportou erros; os avisos de diretórios vazios e
   dependências implicitamente satisfeitas são os já documentados.
-- [ ] Workflow de release e publicação dos assets ainda pendentes.
+- [x] Workflow de release falhou no teste headless
+  `test_run_returns_error_without_real_terminal`: `Terminal::new` entrou em
+  panic antes que `run()` pudesse retornar erro. A tag `v0.1.0-test.3` foi
+  mantida imutável e não foi publicada como release.
+- [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
+
+### Candidato de pré-release `v0.1.0-test.4`
+
+- [x] Corrigida a inicialização do terminal para propagar erro em vez de entrar
+  em panic quando não existe TTY.
+- [x] Tag-fonte imutável `source-v0.1.0-test.4.1` publicada; SHA-256
+  `4826d1b1681ac7fcc7c4cfdf106e0f33c82b245258337d6acad4417e695f77e1`
+  verificado pelo `makepkg`.
+- [x] Formatação, Clippy, testes all-targets e build locked passaram localmente;
+  o teste headless passou sem panic.
+- [x] `makepkg --cleanbuild --noconfirm --nodeps` gerou
+  `cachyos-boot-rescue-0.1.0-5-x86_64.pkg.tar.zst`; o binário extraído
+  respondeu `cachyos-boot-rescue 0.1.0`.
+- [x] `namcap` não reportou erros; somente os avisos já documentados.
+- [ ] Workflow de release e publicação dos assets pendentes.
 - [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
 
 ## Limitações conhecidas

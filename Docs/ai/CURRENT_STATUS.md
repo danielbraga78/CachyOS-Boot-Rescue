@@ -275,6 +275,31 @@ VM UEFI.
 - A validação de instalação em rootfs descartável e em VM UEFI **não foi
   repetida** para este candidato.
 
+### Tentativa de pré-release `v0.1.0-test.3`
+
+- A tag foi disparada na CI, mas o workflow falhou em
+  `test_run_returns_error_without_real_terminal` (309 testes passaram e 1
+  falhou): `Terminal::new` entrou em panic sem TTY, antes do erro esperado.
+  Execução: [workflow 46213667413](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46213667413).
+- A tag `v0.1.0-test.3` permaneceu imutável e não foi publicada como release.
+
+### Candidato de pré-release `v0.1.0-test.4`
+
+- Corrigido `App::new()` para propagar erros de inicialização do terminal em
+  vez de usar `expect`; o teste headless existente agora verifica o retorno de
+  erro sem panic.
+- Tag-fonte `source-v0.1.0-test.4.1` publicada. SHA-256 do arquivo-fonte:
+  `4826d1b1681ac7fcc7c4cfdf106e0f33c82b245258337d6acad4417e695f77e1`.
+- `cargo fmt --check`, Clippy, `cargo test --all-targets --locked` e
+  `cargo build --locked` passaram localmente.
+- `makepkg --cleanbuild --noconfirm --nodeps` passou, incluindo `check()`;
+  gerou `cachyos-boot-rescue-0.1.0-5-x86_64.pkg.tar.zst`. O binário extraído
+  respondeu `cachyos-boot-rescue 0.1.0`.
+- `namcap` não reportou erros; apenas avisos já documentados sobre diretórios
+  vazios e dependências implicitamente satisfeitas.
+- Workflow de release, publicação dos assets e validação de instalação ainda
+  pendentes.
+
 ### Limitações conhecidas
 
 - Publicação no AUR **não** realizada (pendente de decisão explícita do
