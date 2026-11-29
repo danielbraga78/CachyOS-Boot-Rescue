@@ -9,7 +9,7 @@ futura submissão ao AUR. Não é um guia de usuário; para instalação, consul
 
 - **Pacote:** `cachyos-boot-rescue`
 - **Versão:** `0.1.0` (sincronizada com `cachyos-boot-rescue/Cargo.toml`)
-- **Release:** `3` (candidato de teste)
+- **Release:** `4` (candidato de teste)
 - **Arquitetura:** `x86_64`
 - **Licença:** MIT OR Apache-2.0
 - **Mantenedor:** Daniel Braga <danielbragaalves0@gmail.com>
@@ -36,14 +36,14 @@ pré-remoção ou gatilhos systemd.
 |-------|-------|---------------|
 | `pkgname` | `cachyos-boot-rescue` | Mesmo nome do crate Cargo |
 | `pkgver` | `0.1.0` | Sincronizado com `Cargo.toml` |
-| `pkgrel` | `3` | Terceiro empacotamento Arch; candidato de teste |
+| `pkgrel` | `4` | Quarto empacotamento Arch; candidato de teste |
 | `arch` | `x86_64` | Binário nativo compilado para x86-64 |
 | `license` | `MIT` `Apache-2.0` | Declaração em `Cargo.toml` |
 | `url` | `https://github.com/danielbraga78/CachyOS-Boot-Rescue` | Repositório upstream |
 | `depends` | `gcc-libs` | Binário vincula `libgcc_s.so.1` (ldd confirmado) |
 | `makedepends` | `cargo` `rust` | Necessários para compilar a partir da fonte |
 | `optdepends` | `grub`, `limine`, `mkinitcpio`, `efibootmgr` | Ferramentas de bootloader opcionais, detectadas em tempo de execução |
-| `source` | Tag-fonte imutável do GitHub (`source-v$pkgver-test.2.1`) | Fonte verificada por sha256 |
+| `source` | Tag-fonte imutável do GitHub (`source-v$pkgver-test.3.1`) | Fonte verificada por sha256 |
 
 ## Dependências
 
@@ -92,7 +92,7 @@ conforme configurado pelo operador.
 ## Build com dependências travadas
 
 - `cargo build --release --locked` usa as versões exatas de `Cargo.lock`.
-- O `PKGBUILD` usa fonte imutável (tag GitHub `source-v$pkgver-test.2.1`) com checksum
+- O `PKGBUILD` usa fonte imutável (tag GitHub `source-v$pkgver-test.3.1`) com checksum
   sha256 verificado.
 - `options=('!debug')` impede a geração/publicação do pacote separado `-debug`;
   o artefato de release contém o executável instalável.
@@ -139,6 +139,8 @@ Os artefatos em `packaging/` estão prontos para revisão futura no AUR:
   `/var/lib/` e `/var/log/` (intencionais), dependências implícitas
   `libgcc`/`glibc` e `gcc-libs` possivelmente desnecessário. `gcc-libs`
   permanece declarado porque o binário vincula `libgcc_s.so.1`.
+- A pré-release `v0.1.0-test.3` (`pkgrel=4`) é o candidato atual; a execução
+  do workflow e a publicação ainda estão pendentes.
 - A pré-release `v0.1.0-test.2` (`pkgrel=3`) passou pelo workflow de release,
   incluindo `namcap`; o pacote e checksums estão publicados no GitHub.
 - `.SRCINFO` gerado e sincronizado com o `PKGBUILD`.

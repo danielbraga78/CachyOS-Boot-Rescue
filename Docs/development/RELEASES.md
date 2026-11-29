@@ -126,6 +126,22 @@ sudo pacman -R cachyos-boot-rescue
 - [x] Split de pacote `-debug` desativado para evitar distribuir um artefato sem o executável.
 - [ ] Instalação em rootfs descartável e VM UEFI ainda pendentes para este candidato.
 
+### Candidato de pré-release `v0.1.0-test.3`
+
+- [x] Tag-fonte imutável `source-v0.1.0-test.3.1` publicada; SHA-256
+  `bc534f57f8f03e65462efb048062dca4bb5814572216b88d5e35e3b98a747145`
+  verificado pelo `makepkg`.
+- [x] `cargo fmt --check`, Clippy, `cargo test --all-targets` e
+  `cargo build --locked` passaram localmente; build e testes também passaram
+  com Rust 1.99.0.
+- [x] `makepkg --cleanbuild --noconfirm --nodeps` gerou
+  `cachyos-boot-rescue-0.1.0-4-x86_64.pkg.tar.zst`; o binário extraído
+  respondeu `cachyos-boot-rescue 0.1.0`.
+- [x] `namcap` não reportou erros; os avisos de diretórios vazios e
+  dependências implicitamente satisfeitas são os já documentados.
+- [ ] Workflow de release e publicação dos assets ainda pendentes.
+- [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
+
 ## Limitações conhecidas
 
 - `namcap` não aponta erros; os avisos de diretórios vazios, dependências
