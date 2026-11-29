@@ -203,10 +203,15 @@ impl App {
 
     async fn handle_runtime_events(&mut self) -> crate::error::Result<()> {
         while let Ok(event) = self.event_rx.try_recv() {
+            let previous_state = self.model.state.clone();
             let next_model = std::mem::take(&mut self.model);
             let (new_model, commands) = reduce(next_model, event);
             self.model = new_model;
-            self.current_screen = screen_for_state(&self.model.state);
+            refresh_screen_for_state_change(
+                &mut self.current_screen,
+                &previous_state,
+                &self.model.state,
+            );
 
             for command in commands {
                 self.apply_command(command.clone()).await?;
@@ -338,11 +343,47 @@ impl App {
     }
 }
 
+fn refresh_screen_for_state_change(
+    current_screen: &mut Box<dyn crate::ui::screens::Screen>,
+    previous_state: &AppState,
+    next_state: &AppState,
+) {
+    if previous_state != next_state {
+        *current_screen = screen_for_state(next_state);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
+
+    struct DropScreen(Arc<AtomicUsize>);
+
+    impl Drop for DropScreen {
+        fn drop(&mut self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    impl crate::ui::screens::Screen for DropScreen {
+        fn render(
+            &mut self,
+            _area: ratatui::layout::Rect,
+            _frame: &mut ratatui::Frame,
+            _app: &AppModel,
+        ) {
+        }
+
+        fn handle_input(
+            &mut self,
+            _key: crossterm::event::KeyEvent,
+            _app: &AppModel,
+        ) -> Option<AppCommand> {
+            None
+        }
+    }
 
     /// Cria um closure que move um Arc<AtomicBool> e o marca quando chamado.
     fn flag_action(
@@ -427,6 +468,19 @@ mod tests {
 
         // A ação após uma falha ainda deve ser executada (tentamos todas as restaurações).
         assert!(after_failure.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn runtime_events_preserve_screen_until_app_state_changes() {
+        let drop_count = Arc::new(AtomicUsize::new(0));
+        let mut screen: Box<dyn crate::ui::screens::Screen> =
+            Box::new(DropScreen(Arc::clone(&drop_count)));
+
+        refresh_screen_for_state_change(&mut screen, &AppState::Diagnostic, &AppState::Diagnostic);
+        assert_eq!(drop_count.load(Ordering::SeqCst), 0);
+
+        refresh_screen_for_state_change(&mut screen, &AppState::Diagnostic, &AppState::Welcome);
+        assert_eq!(drop_count.load(Ordering::SeqCst), 1);
     }
 
     #[test]

@@ -7,11 +7,18 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
 
 /// Renderiza a tela de diagnóstico.
-pub fn render_diagnostic(f: &mut Frame, area: Rect, shared: &SharedData) {
+pub fn render_diagnostic(
+    f: &mut Frame,
+    area: Rect,
+    shared: &SharedData,
+    selected_finding: usize,
+    details_open: bool,
+    detail_scroll: u16,
+) {
     let run = match &shared.diagnostic_report {
         Some(r) => r,
         None => {
@@ -42,7 +49,11 @@ pub fn render_diagnostic(f: &mut Frame, area: Rect, shared: &SharedData) {
     render_summary(f, chunks[1], report);
 
     // Findings
-    render_findings(f, chunks[3], report);
+    render_findings(f, chunks[3], report, selected_finding);
+
+    if details_open && let Some(finding) = report.findings.get(selected_finding) {
+        render_finding_detail(f, area, finding, detail_scroll);
+    }
 }
 
 fn render_header(f: &mut Frame, area: Rect, report: &DiagnosticReport) {
@@ -194,7 +205,7 @@ fn format_categories(summary: &crate::diagnostic::types::DiagnosticSummary) -> S
     cats.join(" | ")
 }
 
-fn render_findings(f: &mut Frame, area: Rect, report: &DiagnosticReport) {
+fn render_findings(f: &mut Frame, area: Rect, report: &DiagnosticReport, selected_finding: usize) {
     let findings = &report.findings;
 
     if findings.is_empty() {
@@ -247,31 +258,20 @@ fn render_findings(f: &mut Frame, area: Rect, report: &DiagnosticReport) {
         .block(
             Block::default()
                 .borders(Borders::ALL)
-                .title("Achados (↑↓ navegar, Enter detalhes)"),
+                .title("Achados (↑↓ selecionar • Enter detalhes • r opções de reparo)"),
         )
         .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
 
-    f.render_widget(list, area);
+    let mut list_state = ListState::default();
+    list_state.select((selected_finding < findings.len()).then_some(selected_finding));
+    f.render_stateful_widget(list, area, &mut list_state);
 }
 
 /// Renderiza detalhes de um achado específico em modal.
-pub fn render_finding_detail(f: &mut Frame, area: Rect, finding: &Finding) {
+pub fn render_finding_detail(f: &mut Frame, area: Rect, finding: &Finding, detail_scroll: u16) {
     let popup_area = centered_rect(80, 80, area);
     f.render_widget(Clear, popup_area);
 
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(3), // Title + severity
-            Constraint::Min(5),    // Description
-            Constraint::Length(3), // Divider
-            Constraint::Min(3),    // Evidence
-            Constraint::Length(3), // Divider
-            Constraint::Min(5),    // Recommendations
-        ])
-        .split(popup_area);
-
-    // Title
     let severity_color = match finding.severity {
         Severity::Critical => Color::Red,
         Severity::Error => Color::Red,
@@ -279,27 +279,33 @@ pub fn render_finding_detail(f: &mut Frame, area: Rect, finding: &Finding) {
         Severity::Info => Color::Green,
     };
 
-    let title = Paragraph::new(vec![
+    let mut lines = vec![
         Line::from(vec![
+            Span::styled("Achado: ", Style::default().fg(Color::Cyan)),
             Span::styled(
                 finding.title.clone(),
                 Style::default().add_modifier(Modifier::BOLD),
             ),
-            Span::raw("  "),
+        ]),
+        Line::from(vec![
+            Span::styled("ID: ", Style::default().fg(Color::Cyan)),
             Span::styled(
-                format!("ID: {:?}", finding.id),
+                format!("{:?}", finding.id),
                 Style::default().fg(Color::Cyan),
             ),
-            Span::raw("  "),
+        ]),
+        Line::from(vec![
+            Span::styled("Severidade: ", Style::default().fg(Color::Cyan)),
             Span::styled(
-                format!("Severidade: {:?}", finding.severity),
+                format!("{:?}", finding.severity),
                 Style::default()
                     .fg(severity_color)
                     .add_modifier(Modifier::BOLD),
             ),
             Span::raw("  "),
+            Span::styled("Categoria: ", Style::default().fg(Color::Cyan)),
             Span::styled(
-                format!("Categoria: {:?}", finding.id.category()),
+                format!("{:?}", finding.id.category()),
                 Style::default().fg(Color::Cyan),
             ),
         ]),
@@ -308,69 +314,80 @@ pub fn render_finding_detail(f: &mut Frame, area: Rect, finding: &Finding) {
         } else {
             "⚠ Apenas host"
         })]),
-    ])
-    .block(
-        Block::default()
-            .borders(Borders::ALL)
-            .title("Detalhes do Achado"),
-    )
-    .wrap(Wrap { trim: true });
+        Line::from(""),
+        Line::from(Span::styled(
+            "Descrição",
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
+    ];
 
-    f.render_widget(title, chunks[0]);
+    lines.extend(finding.description.lines().map(Line::from));
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        "Evidências",
+        Style::default().add_modifier(Modifier::BOLD),
+    )));
 
-    // Description
-    let desc = Paragraph::new(finding.description.clone())
-        .block(Block::default().borders(Borders::ALL).title("Descrição"))
-        .wrap(Wrap { trim: true });
-    f.render_widget(desc, chunks[1]);
-
-    // Evidence
-    let evidence_text = if finding.evidence.is_empty() {
-        "Nenhuma evidência registrada".to_string()
+    if finding.evidence.is_empty() {
+        lines.push(Line::from("Nenhuma evidência registrada"));
     } else {
-        finding
-            .evidence
-            .iter()
-            .map(|e| {
-                format!(
-                    "• {}: {} (esperado: {:?}, observado: {:?})",
-                    e.kind, e.description, e.expected, e.observed
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
+        lines.extend(finding.evidence.iter().map(|evidence| {
+            Line::from(format!(
+                "• {}: {} (esperado: {:?}, observado: {:?})",
+                evidence.kind, evidence.description, evidence.expected, evidence.observed
+            ))
+        }));
+    }
 
-    let evidence = Paragraph::new(evidence_text)
-        .block(Block::default().borders(Borders::ALL).title("Evidências"))
-        .wrap(Wrap { trim: true });
-    f.render_widget(evidence, chunks[3]);
-
-    // Recommendations
-    let rec_text = if finding.recommendations.is_empty() {
-        "Nenhuma recomendação".to_string()
+    lines.push(Line::from(Span::styled(
+        "Recomendações",
+        Style::default().add_modifier(Modifier::BOLD),
+    )));
+    if finding.recommendations.is_empty() {
+        lines.push(Line::from("Nenhuma recomendação"));
     } else {
-        finding
-            .recommendations
-            .iter()
-            .map(|r| {
-                format!(
-                    "• [{}] {} (Risco: {:?}, Mutável: {})",
-                    r.id, r.action, r.risk, r.is_mutating
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
+        for recommendation in &finding.recommendations {
+            lines.push(Line::from(format!(
+                "• [{}] {} (Risco: {:?}, Mutável: {})",
+                recommendation.id,
+                recommendation.action,
+                recommendation.risk,
+                recommendation.is_mutating
+            )));
+            lines.push(Line::from(recommendation.description.clone()));
+            lines.extend(
+                recommendation
+                    .prerequisites
+                    .iter()
+                    .map(|prerequisite| Line::from(format!("  Pré-requisito: {prerequisite}"))),
+            );
+        }
+    }
 
-    let recommendations = Paragraph::new(rec_text)
+    let mut context: Vec<_> = finding.context.iter().collect();
+    context.sort_by_key(|(key, _)| *key);
+    if !context.is_empty() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "Contexto",
+            Style::default().add_modifier(Modifier::BOLD),
+        )));
+        lines.extend(
+            context
+                .into_iter()
+                .map(|(key, value)| Line::from(format!("{key}: {value}"))),
+        );
+    }
+
+    let details = Paragraph::new(lines)
         .block(
             Block::default()
                 .borders(Borders::ALL)
-                .title("Recomendações"),
+                .title("Detalhes do achado • ↑/↓ ou PgUp/PgDn rolar • Esc voltar"),
         )
-        .wrap(Wrap { trim: true });
-    f.render_widget(recommendations, chunks[5]);
+        .wrap(Wrap { trim: true })
+        .scroll((detail_scroll, 0));
+    f.render_widget(details, popup_area);
 }
 
 /// Helper para criar retângulo centralizado.
@@ -398,6 +415,25 @@ fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
 mod tests {
     use super::*;
     use crate::diagnostic::types::*;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    fn render_details(finding: &Finding, scroll: u16) -> String {
+        let backend = TestBackend::new(80, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                render_finding_detail(frame, frame.area(), finding, scroll);
+            })
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<Vec<_>>()
+            .join("")
+    }
 
     #[test]
     fn test_format_categories() {
@@ -407,5 +443,30 @@ mod tests {
         let result = format_categories(&summary);
         assert!(result.contains("Grub"));
         assert!(result.contains("EfiLayout"));
+    }
+
+    #[test]
+    fn test_finding_details_show_description_and_scroll_long_content() {
+        let finding = Finding {
+            id: DiagnosticId::GrubConfigMissing,
+            severity: Severity::Critical,
+            title: "Configuração GRUB ausente".into(),
+            description: (0..20)
+                .map(|index| format!("detalhe-{index}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            evidence: Vec::new(),
+            recommendations: Vec::new(),
+            verified_in_chroot: false,
+            context: Default::default(),
+        };
+
+        let top = render_details(&finding, 0);
+        let scrolled = render_details(&finding, 8);
+
+        assert!(top.contains("Configuração GRUB ausente"));
+        assert!(top.contains("detalhe-0"));
+        assert!(scrolled.contains("detalhe-8"));
+        assert!(!scrolled.contains("detalhe-0"));
     }
 }

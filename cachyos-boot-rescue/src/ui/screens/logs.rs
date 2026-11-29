@@ -7,6 +7,7 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph, Widget},
 };
 
+use crate::app::state::ExportStatus;
 use crate::app::{AppCommand, AppModel};
 use crate::ui::components::{LogEntry, LogView, LogViewState};
 use crate::ui::screens::Screen;
@@ -24,10 +25,19 @@ impl LogsScreen {
 }
 
 impl Screen for LogsScreen {
-    fn render(&mut self, area: Rect, f: &mut Frame, _app: &AppModel) {
+    fn render(&mut self, area: Rect, f: &mut Frame, app: &AppModel) {
+        let constraints = if app.shared.export_status.is_some() {
+            vec![
+                Constraint::Length(3),
+                Constraint::Length(2),
+                Constraint::Min(10),
+            ]
+        } else {
+            vec![Constraint::Length(3), Constraint::Min(10)]
+        };
         let chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Length(3), Constraint::Min(10)])
+            .constraints(constraints)
             .split(area);
 
         // Title
@@ -40,6 +50,24 @@ impl Screen for LogsScreen {
             .alignment(Alignment::Center)
             .block(Block::default().borders(Borders::ALL).title(" Logs "));
         title.render(chunks[0], f.buffer_mut());
+
+        let log_area = if let Some(status) = &app.shared.export_status {
+            let (message, color) = match status {
+                ExportStatus::Success(path) => (
+                    format!("Arquivo salvo em: {}", path.display()),
+                    Color::Green,
+                ),
+                ExportStatus::Failure(error) => {
+                    (format!("Falha ao salvar arquivo: {error}"), Color::Red)
+                }
+            };
+            Paragraph::new(message)
+                .style(Style::default().fg(color))
+                .render(chunks[1], f.buffer_mut());
+            chunks[2]
+        } else {
+            chunks[1]
+        };
 
         // Build log entries from logging system
         // For now, create some sample entries
@@ -62,7 +90,7 @@ impl Screen for LogsScreen {
         self.log_state.title = "Logs da Sessão".to_string();
         self.log_state.show_borders = true;
 
-        StatefulWidget::render(LogView, chunks[1], f.buffer_mut(), &mut self.log_state);
+        StatefulWidget::render(LogView, log_area, f.buffer_mut(), &mut self.log_state);
     }
 
     fn handle_input(&mut self, key: KeyEvent, _app: &AppModel) -> Option<AppCommand> {
@@ -82,6 +110,7 @@ impl Screen for LogsScreen {
             KeyCode::Char('e') => Some(AppCommand::ExportReport {
                 output_path: std::path::PathBuf::from("/tmp/report.tar.gz"),
             }),
+            KeyCode::Char('l') => Some(AppCommand::ExportSessionLog),
             KeyCode::Esc => Some(AppCommand::BackToWelcome),
             _ => None,
         }
@@ -124,6 +153,7 @@ mod tests {
         assert!(content.contains("↑/↓"), "rodapé deve conter '↑/↓'");
         assert!(content.contains("/"), "rodapé deve conter '/'");
         assert!(content.contains("e"), "rodapé deve conter 'e'");
+        assert!(content.contains("l"), "rodapé deve conter 'l'");
         assert!(content.contains("Esc"), "rodapé deve conter 'Esc'");
 
         // Não deve haver rodapé duplicado
@@ -145,5 +175,42 @@ mod tests {
             .handle_input(KeyEvent::from(KeyCode::Esc), &app)
             .unwrap();
         assert!(matches!(command, AppCommand::BackToWelcome));
+    }
+
+    #[test]
+    fn test_logs_l_exports_internal_log_to_current_directory() {
+        let app = AppModel::default();
+        let mut screen = LogsScreen::new();
+
+        let command = screen
+            .handle_input(KeyEvent::from(KeyCode::Char('l')), &app)
+            .unwrap();
+
+        assert!(matches!(command, AppCommand::ExportSessionLog));
+    }
+
+    #[test]
+    fn test_logs_screen_shows_export_success_path() {
+        let mut app = AppModel::default();
+        app.shared.export_status = Some(ExportStatus::Success(std::path::PathBuf::from(
+            "/work/session-log.tar.gz",
+        )));
+        let mut screen = LogsScreen::new();
+
+        let content = render_to_string(&app, &mut screen);
+
+        assert!(content.contains("Arquivo salvo em:"));
+        assert!(content.contains("/work/session-log.tar.gz"));
+    }
+
+    #[test]
+    fn test_logs_screen_shows_export_failure() {
+        let mut app = AppModel::default();
+        app.shared.export_status = Some(ExportStatus::Failure("sem permissão".to_string()));
+        let mut screen = LogsScreen::new();
+
+        let content = render_to_string(&app, &mut screen);
+
+        assert!(content.contains("Falha ao salvar arquivo: sem permissão"));
     }
 }

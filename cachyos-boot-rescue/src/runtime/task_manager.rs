@@ -110,6 +110,7 @@ impl TaskManager {
             } => self.spawn_diagnostic(candidate_idx, config),
             AppCommand::CancelOperation { op_id } => self.cancel_operation(op_id),
             AppCommand::ExportReport { output_path } => self.spawn_export_report(output_path),
+            AppCommand::ExportSessionLog => self.spawn_export_session_log(),
             AppCommand::LeaveChroot => self.leave_chroot().await,
             AppCommand::ShowTransactionReview { .. }
             | AppCommand::ConfirmTransaction
@@ -867,6 +868,26 @@ impl TaskManager {
                     .await
                     .map_err(|error| Error::internal(error.to_string()))
                     .and_then(|result| result);
+            let _ = event_tx.send(AppEvent::ReportExported(result)).await;
+        });
+    }
+
+    fn spawn_export_session_log(&mut self) {
+        let event_tx = self.event_tx.clone();
+        tokio::spawn(async move {
+            let result = tokio::task::spawn_blocking(|| {
+                let current_dir = std::env::current_dir().map_err(|error| {
+                    Error::internal_with_source("Falha ao obter o diretório de trabalho", error)
+                })?;
+                let filename = format!(
+                    "cachyos-boot-rescue-session-log-{}.tar.gz",
+                    chrono::Utc::now().format("%Y%m%d-%H%M%S")
+                );
+                logging::export_session_report(&current_dir.join(filename))
+            })
+            .await
+            .map_err(|error| Error::internal(error.to_string()))
+            .and_then(|result| result);
             let _ = event_tx.send(AppEvent::ReportExported(result)).await;
         });
     }

@@ -11,6 +11,14 @@ use crate::repair::RepairResult;
 use crate::repair::ValidationResult;
 use crate::storage::MountPlan;
 use crate::storage::MountSession;
+use std::path::PathBuf;
+
+/// Resultado visível da última exportação de relatório/log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExportStatus {
+    Success(PathBuf),
+    Failure(String),
+}
 
 /// Estado principal de navegação da aplicação.
 #[derive(Debug, Clone, PartialEq)]
@@ -87,6 +95,8 @@ pub struct SharedData {
     pub session_id: String,
     /// Último erro ocorrido.
     pub last_error: Option<Error>,
+    /// Resultado da última exportação, exibido na tela de logs.
+    pub export_status: Option<ExportStatus>,
 }
 
 /// Estado de uma operação em andamento.

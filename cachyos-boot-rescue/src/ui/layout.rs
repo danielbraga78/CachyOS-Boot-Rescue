@@ -213,6 +213,10 @@ mod tests {
             content.contains("Esc/q"),
             "rodapé diagnostic deve conter 'Esc/q'"
         );
+        assert!(
+            content.contains("Opções de reparo"),
+            "rodapé diagnostic deve indicar como abrir as opções de reparo"
+        );
     }
 
     #[test]

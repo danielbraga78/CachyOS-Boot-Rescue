@@ -29,6 +29,8 @@ pub enum AppCommand {
     CancelOperation { op_id: OpId },
     /// Exporta relatório sanitizado.
     ExportReport { output_path: PathBuf },
+    /// Exporta o log interno sanitizado para o diretório de trabalho atual.
+    ExportSessionLog,
     /// Sai da aplicação.
     Quit,
     /// Volta da seleção de instalação para a tela de descoberta.

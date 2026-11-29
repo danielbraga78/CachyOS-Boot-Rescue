@@ -26,6 +26,7 @@ pub use welcome::WelcomeScreen;
 use crate::app::AppCommand;
 use crate::app::AppModel;
 use crate::app::AppState;
+use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{Frame, layout::Rect};
 
 /// Trait for all screens.
@@ -38,18 +39,122 @@ pub trait Screen {
     ) -> Option<AppCommand>;
 }
 
-/// Screen de diagnóstico simples (stateless).
-pub struct DiagnosticScreen;
+/// Tela de diagnóstico e navegação entre achados.
+pub struct DiagnosticScreen {
+    selected_finding: usize,
+    details_open: bool,
+    detail_scroll: u16,
+}
 
 impl DiagnosticScreen {
     pub fn new() -> Self {
-        Self
+        Self {
+            selected_finding: 0,
+            details_open: false,
+            detail_scroll: 0,
+        }
+    }
+
+    fn handle_key(
+        &mut self,
+        key: KeyEvent,
+        finding_count: usize,
+        selected_install: Option<usize>,
+    ) -> Option<AppCommand> {
+        if finding_count == 0 {
+            self.selected_finding = 0;
+            self.details_open = false;
+            self.detail_scroll = 0;
+        } else {
+            self.selected_finding = self.selected_finding.min(finding_count - 1);
+        }
+
+        if self.details_open {
+            match key.code {
+                KeyCode::Esc | KeyCode::Enter => {
+                    self.details_open = false;
+                    self.detail_scroll = 0;
+                }
+                KeyCode::Up => self.detail_scroll = self.detail_scroll.saturating_sub(1),
+                KeyCode::Down => self.detail_scroll = self.detail_scroll.saturating_add(1),
+                KeyCode::PageUp => self.detail_scroll = self.detail_scroll.saturating_sub(8),
+                KeyCode::PageDown => self.detail_scroll = self.detail_scroll.saturating_add(8),
+                KeyCode::Home => self.detail_scroll = 0,
+                KeyCode::Char('r') => return repair_command(selected_install),
+                _ => {}
+            }
+            return None;
+        }
+
+        match key.code {
+            KeyCode::Up => {
+                self.selected_finding = self.selected_finding.saturating_sub(1);
+                self.detail_scroll = 0;
+            }
+            KeyCode::Down if finding_count > 0 => {
+                self.selected_finding = (self.selected_finding + 1).min(finding_count - 1);
+                self.detail_scroll = 0;
+            }
+            KeyCode::PageUp => {
+                self.selected_finding = self.selected_finding.saturating_sub(5);
+                self.detail_scroll = 0;
+            }
+            KeyCode::PageDown if finding_count > 0 => {
+                self.selected_finding = (self.selected_finding + 5).min(finding_count - 1);
+                self.detail_scroll = 0;
+            }
+            KeyCode::Home => {
+                self.selected_finding = 0;
+                self.detail_scroll = 0;
+            }
+            KeyCode::End if finding_count > 0 => {
+                self.selected_finding = finding_count - 1;
+                self.detail_scroll = 0;
+            }
+            KeyCode::Enter if finding_count > 0 => {
+                self.details_open = true;
+                self.detail_scroll = 0;
+            }
+            KeyCode::Char('r') => return repair_command(selected_install),
+            KeyCode::Char('e') => {
+                return Some(AppCommand::ExportReport {
+                    output_path: std::path::PathBuf::from(format!(
+                        "diagnostic-report-{}.tar.gz",
+                        chrono::Utc::now().format("%Y%m%d-%H%M%S")
+                    )),
+                });
+            }
+            KeyCode::Char('q') | KeyCode::Esc => return Some(AppCommand::LeaveChroot),
+            _ => {}
+        }
+
+        None
     }
 }
 
 impl Screen for DiagnosticScreen {
     fn render(&mut self, area: Rect, f: &mut Frame, app: &AppModel) {
-        diagnostic::render_diagnostic(f, area, &app.shared);
+        let finding_count = app
+            .shared
+            .diagnostic_report
+            .as_ref()
+            .map(|run| run.report.findings.len())
+            .unwrap_or(0);
+        if finding_count == 0 {
+            self.selected_finding = 0;
+            self.details_open = false;
+            self.detail_scroll = 0;
+        } else {
+            self.selected_finding = self.selected_finding.min(finding_count - 1);
+        }
+        diagnostic::render_diagnostic(
+            f,
+            area,
+            &app.shared,
+            self.selected_finding,
+            self.details_open,
+            self.detail_scroll,
+        );
     }
 
     fn handle_input(
@@ -57,32 +162,21 @@ impl Screen for DiagnosticScreen {
         key: crossterm::event::KeyEvent,
         app: &AppModel,
     ) -> Option<AppCommand> {
-        use crossterm::event::KeyCode;
-        match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => Some(AppCommand::LeaveChroot),
-            KeyCode::Char('r') => {
-                // Iniciar o fluxo de reparo com diagnóstico independente.
-                if let Some(idx) = app.selected_install {
-                    Some(AppCommand::RunRepair {
-                        candidate_idx: idx,
-                        config: crate::diagnostic::runner::full_diagnostic_config(None),
-                    })
-                } else {
-                    None
-                }
-            }
-            KeyCode::Char('e') => {
-                // Exportar relatório
-                Some(AppCommand::ExportReport {
-                    output_path: std::path::PathBuf::from(format!(
-                        "diagnostic-report-{}.tar.gz",
-                        chrono::Utc::now().format("%Y%m%d-%H%M%S")
-                    )),
-                })
-            }
-            _ => None,
-        }
+        let finding_count = app
+            .shared
+            .diagnostic_report
+            .as_ref()
+            .map(|run| run.report.findings.len())
+            .unwrap_or(0);
+        self.handle_key(key, finding_count, app.selected_install)
     }
+}
+
+fn repair_command(candidate_idx: Option<usize>) -> Option<AppCommand> {
+    candidate_idx.map(|candidate_idx| AppCommand::RunRepair {
+        candidate_idx,
+        config: crate::diagnostic::runner::full_diagnostic_config(None),
+    })
 }
 
 /// Cria a tela correta para o estado atual da aplicação.
@@ -95,6 +189,7 @@ pub fn screen_for_state(state: &AppState) -> Box<dyn Screen> {
         AppState::TransactionReview { .. } => {
             Box::new(transaction_review::TransactionReviewScreen::default())
         }
+
         AppState::MountProgress { .. } => Box::new(mount_progress::MountProgressScreen::new()),
         AppState::ChrootActive => Box::new(chroot::ChrootScreen::new()),
         AppState::Diagnostic => Box::new(DiagnosticScreen::new()),
@@ -104,5 +199,62 @@ pub fn screen_for_state(state: &AppState) -> Box<dyn Screen> {
         AppState::RepairSelect { .. } => Box::new(repair::RepairSelectionScreen),
         AppState::RepairProgress { .. } => Box::new(repair::RepairProgressScreen),
         AppState::RepairValidation { .. } => Box::new(repair::RepairResultScreen),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diagnostic_screen_navigates_findings_and_opens_details() {
+        let mut screen = DiagnosticScreen::new();
+
+        screen.handle_key(KeyEvent::from(KeyCode::Down), 3, Some(0));
+        assert_eq!(screen.selected_finding, 1);
+
+        screen.handle_key(KeyEvent::from(KeyCode::Enter), 3, Some(0));
+        assert!(screen.details_open);
+
+        screen.handle_key(KeyEvent::from(KeyCode::PageDown), 3, Some(0));
+        assert_eq!(screen.detail_scroll, 8);
+
+        screen.handle_key(KeyEvent::from(KeyCode::Esc), 3, Some(0));
+        assert!(!screen.details_open);
+        assert_eq!(screen.detail_scroll, 0);
+
+        screen.handle_key(KeyEvent::from(KeyCode::Down), 3, Some(0));
+        screen.handle_key(KeyEvent::from(KeyCode::Down), 3, Some(0));
+        assert_eq!(screen.selected_finding, 2);
+    }
+
+    #[test]
+    fn diagnostic_screen_repair_key_opens_repair_flow() {
+        let mut screen = DiagnosticScreen::new();
+
+        assert!(matches!(
+            screen.handle_key(KeyEvent::from(KeyCode::Char('r')), 1, Some(2)),
+            Some(AppCommand::RunRepair {
+                candidate_idx: 2,
+                ..
+            })
+        ));
+        assert!(
+            screen
+                .handle_key(KeyEvent::from(KeyCode::Char('r')), 1, None)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn diagnostic_screen_ignores_detail_open_without_findings() {
+        let mut screen = DiagnosticScreen::new();
+        screen.details_open = true;
+        screen.selected_finding = 4;
+
+        screen.handle_key(KeyEvent::from(KeyCode::Enter), 0, None);
+
+        assert_eq!(screen.selected_finding, 0);
+        assert!(!screen.details_open);
     }
 }

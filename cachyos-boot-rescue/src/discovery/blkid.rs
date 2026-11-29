@@ -8,6 +8,7 @@ use crate::discovery::types::{
 };
 use crate::error::{Error, Result};
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::process::Command;
 use std::time::Duration;
 use tracing::{debug, warn};
@@ -46,11 +47,15 @@ struct BlkidSubsystem {
 
 /// Executa `blkid` com saída JSON.
 pub fn run_blkid(config: &CommandConfig) -> Result<CommandOutput> {
-    let args = ["-o", "json", "-p"];
+    run_blkid_with_program(OsStr::new("blkid"), config)
+}
+
+fn run_blkid_with_program(program: &OsStr, config: &CommandConfig) -> Result<CommandOutput> {
+    let args = ["-o", "json"];
 
     debug!(command = "blkid", args = ?args, "Executando blkid");
 
-    let mut cmd = Command::new("blkid");
+    let mut cmd = Command::new(program);
     cmd.args(args);
 
     for (key, value) in &config.env_vars {
@@ -368,6 +373,32 @@ pub fn get_blkid_version() -> Result<Option<String>> {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn test_run_blkid_scans_devices_without_probe_mode() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp_dir = tempfile::tempdir().unwrap();
+        let fake_blkid = temp_dir.path().join("blkid");
+        std::fs::write(
+            &fake_blkid,
+            "#!/bin/sh\n\
+             [ \"$#\" -eq 2 ] && [ \"$1\" = \"-o\" ] && [ \"$2\" = \"json\" ] || exit 64\n\
+             printf '{\"blockdevices\":[]}\\n'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&fake_blkid, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let config = CommandConfig {
+            timeout_secs: 5,
+            max_output_bytes: 1024,
+            env_vars: Default::default(),
+        };
+        let output = run_blkid_with_program(fake_blkid.as_os_str(), &config).unwrap();
+
+        assert_eq!(output.exit_code, 0);
+        assert!(parse_blkid_json(&output).unwrap().is_empty());
+    }
 
     #[test]
     fn test_parse_blkid_json_empty() {

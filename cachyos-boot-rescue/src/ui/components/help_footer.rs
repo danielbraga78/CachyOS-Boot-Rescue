@@ -142,7 +142,7 @@ pub mod default_bindings {
             },
             KeyBinding {
                 key: "r".into(),
-                description: "Refazer diagnóstico".into(),
+                description: "Opções de reparo".into(),
             },
             KeyBinding {
                 key: "e".into(),
@@ -255,6 +255,10 @@ pub mod default_bindings {
             KeyBinding {
                 key: "e".into(),
                 description: "Exportar relatório".into(),
+            },
+            KeyBinding {
+                key: "l".into(),
+                description: "Salvar log interno no diretório atual".into(),
             },
             KeyBinding {
                 key: "Esc".into(),

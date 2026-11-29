@@ -1,7 +1,7 @@
 //! Reducer puro para transições de estado.
 
 use crate::app::events::ChrootCommandOutcome;
-use crate::app::state::{AppState, OperationState};
+use crate::app::state::{AppState, ExportStatus, OperationState};
 use crate::app::{AppCommand, AppEvent, AppModel, OpId, OpKind};
 
 /// Aplica comandos puramente locais da revisão de transação.
@@ -167,9 +167,12 @@ pub fn reduce(model: AppModel, event: AppEvent) -> (AppModel, Vec<AppCommand>) {
             model.state = AppState::MountReview;
             model.operation = OperationState::Idle;
         }
-        AppEvent::ReportExported(_) => {
+        AppEvent::ReportExported(result) => {
+            model.shared.export_status = Some(match result {
+                Ok(path) => ExportStatus::Success(path),
+                Err(error) => ExportStatus::Failure(error.to_string()),
+            });
             model.operation = OperationState::Idle;
-            // Apenas loga sucesso
         }
         AppEvent::DiagnosticCompleted(Ok(run)) => {
             model.shared.diagnostic_report = Some(run);
@@ -266,4 +269,40 @@ pub fn reduce(model: AppModel, event: AppEvent) -> (AppModel, Vec<AppCommand>) {
     }
 
     (model, commands)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn report_export_result_is_preserved_for_user_feedback() {
+        let model = AppModel::default();
+        let path = PathBuf::from("/tmp/session-log.tar.gz");
+
+        let (model, _) = reduce(model, AppEvent::ReportExported(Ok(path.clone())));
+
+        assert_eq!(
+            model.shared.export_status,
+            Some(ExportStatus::Success(path))
+        );
+    }
+
+    #[test]
+    fn report_export_failure_is_preserved_for_user_feedback() {
+        let model = AppModel::default();
+
+        let (model, _) = reduce(
+            model,
+            AppEvent::ReportExported(Err(crate::error::Error::internal("falha de teste"))),
+        );
+
+        assert_eq!(
+            model.shared.export_status,
+            Some(ExportStatus::Failure(
+                "Erro interno: falha de teste".to_string()
+            ))
+        );
+    }
 }
