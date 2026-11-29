@@ -75,7 +75,7 @@ pub struct App {
 
 impl App {
     /// Cria a instância principal da aplicação.
-    pub fn new() -> Self {
+    pub fn new() -> crate::error::Result<Self> {
         let model = AppModel::default();
         let current_screen = screen_for_state(&model.state);
         let (command_tx, command_rx) = command_channel(COMMAND_CHANNEL_BUFFER);
@@ -83,9 +83,10 @@ impl App {
         let task_manager = Some(TaskManager::new(command_rx, event_tx));
 
         let backend = CrosstermBackend::new(io::stdout());
-        let terminal = Terminal::new(backend).expect("terminal must be initialized");
+        let terminal = Terminal::new(backend)
+            .map_err(|error| crate::error::Error::internal(error.to_string()))?;
 
-        Self {
+        Ok(Self {
             model,
             command_tx,
             event_rx,
@@ -94,7 +95,7 @@ impl App {
             task_manager,
             should_quit: false,
             last_tick: Instant::now(),
-        }
+        })
     }
 
     /// Inicia a aplicação em modo TUI.
@@ -103,7 +104,7 @@ impl App {
     /// terminal (raw mode, tela alternativa e cursor) em qualquer caminho de
     /// saída, incluindo erros de configuração parcial e durante o loop.
     pub async fn run() -> crate::error::Result<()> {
-        let mut app = Self::new();
+        let mut app = Self::new()?;
         let _guard = app.setup_terminal()?;
         let task_manager = app.task_manager.take().expect("task manager initialized");
         tokio::spawn(task_manager.run());
@@ -337,12 +338,6 @@ impl App {
     }
 }
 
-impl Default for App {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,8 +431,8 @@ mod tests {
 
     #[test]
     fn test_run_returns_error_without_real_terminal() {
-        // Em ambiente sem terminal real (headless), enable_raw_mode deve falhar
-        // e run() deve retornar erro sem deixar o terminal em estado inconsistente.
+        // Em ambiente sem terminal real (headless), run() deve retornar erro
+        // em vez de entrar em panic durante a inicialização.
         let rt = tokio::runtime::Runtime::new().unwrap();
         let result = rt.block_on(App::run());
         assert!(result.is_err(), "run() deve falhar sem terminal real");
