@@ -8,8 +8,7 @@ use ratatui::{
 };
 
 use crate::app::{AppCommand, AppModel};
-use crate::ui::components::{HelpFooter, LogEntry, LogView, LogViewState};
-use crate::ui::help_footer::default_bindings;
+use crate::ui::components::{LogEntry, LogView, LogViewState};
 use crate::ui::screens::Screen;
 
 /// Logs and reports screen.
@@ -28,11 +27,7 @@ impl Screen for LogsScreen {
     fn render(&mut self, area: Rect, f: &mut Frame, _app: &AppModel) {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(3),
-                Constraint::Min(10),
-                Constraint::Length(3),
-            ])
+            .constraints([Constraint::Length(3), Constraint::Min(10)])
             .split(area);
 
         // Title
@@ -68,12 +63,6 @@ impl Screen for LogsScreen {
         self.log_state.show_borders = true;
 
         StatefulWidget::render(LogView, chunks[1], f.buffer_mut(), &mut self.log_state);
-
-        // Help footer
-        let footer = HelpFooter::new()
-            .bindings(default_bindings::logs_report())
-            .borders(true);
-        footer.render(chunks[2], f.buffer_mut());
     }
 
     fn handle_input(&mut self, key: KeyEvent, _app: &AppModel) -> Option<AppCommand> {
@@ -93,8 +82,68 @@ impl Screen for LogsScreen {
             KeyCode::Char('e') => Some(AppCommand::ExportReport {
                 output_path: std::path::PathBuf::from("/tmp/report.tar.gz"),
             }),
-            KeyCode::Esc => Some(AppCommand::Quit),
+            KeyCode::Esc => Some(AppCommand::BackToWelcome),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::AppModel;
+    use crate::app::state::AppState;
+    use crate::ui::draw_main_layout;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    fn render_to_string(app: &AppModel, screen: &mut LogsScreen) -> String {
+        let backend = TestBackend::new(120, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| draw_main_layout(frame, app, screen))
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<Vec<_>>()
+            .join("")
+    }
+
+    #[test]
+    fn test_logs_screen_renders_single_footer_with_contextual_keys() {
+        let mut app = AppModel::default();
+        app.state = AppState::LogsReport;
+        let mut screen = LogsScreen::new();
+
+        let content = render_to_string(&app, &mut screen);
+
+        // O rodapé global deve conter as teclas contextuais da tela de logs
+        assert!(content.contains("↑/↓"), "rodapé deve conter '↑/↓'");
+        assert!(content.contains("/"), "rodapé deve conter '/'");
+        assert!(content.contains("e"), "rodapé deve conter 'e'");
+        assert!(content.contains("Esc"), "rodapé deve conter 'Esc'");
+
+        // Não deve haver rodapé duplicado
+        let esc_count = content.matches("Esc").count();
+        assert_eq!(
+            esc_count, 1,
+            "deve haver exatamente um rodapé com 'Esc', encontrado {} ocorrências",
+            esc_count
+        );
+    }
+
+    #[test]
+    fn test_logs_esc_returns_back_to_welcome() {
+        let mut app = AppModel::default();
+        app.state = AppState::LogsReport;
+        let mut screen = LogsScreen::new();
+
+        let command = screen
+            .handle_input(KeyEvent::from(KeyCode::Esc), &app)
+            .unwrap();
+        assert!(matches!(command, AppCommand::BackToWelcome));
     }
 }

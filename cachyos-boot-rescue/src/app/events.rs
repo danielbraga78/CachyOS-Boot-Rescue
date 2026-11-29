@@ -13,6 +13,26 @@ use std::path::PathBuf;
 /// Alias para o tipo de erro da aplicação.
 pub type AppError = Error;
 
+/// Resultado persistido de um comando executado no chroot.
+///
+/// Armazenado em `SharedData` para sobreviver à recriação da tela, que ocorre
+/// a cada evento recebido pelo loop principal da aplicação.
+#[derive(Debug, Clone)]
+pub struct ChrootCommandOutcome {
+    /// Comando executado (exibido ao usuário).
+    pub command: String,
+    /// Código de saída do comando.
+    pub exit_code: i32,
+    /// Saída padrão (sanitizada pelo executor).
+    pub stdout: String,
+    /// Saída de erro (sanitizada pelo executor).
+    pub stderr: String,
+    /// Se houve timeout na execução.
+    pub timed_out: bool,
+    /// Se a saída foi truncada.
+    pub truncated: bool,
+}
+
 /// Eventos que o TaskManager emite de volta para o Reducer.
 #[derive(Debug)]
 #[allow(clippy::large_enum_variant)]
@@ -30,7 +50,7 @@ pub enum AppEvent {
     /// Montagem concluída.
     MountCompleted(Result<MountSession, AppError>),
     /// Comando chroot concluído.
-    ChrootCommandCompleted(Result<String, AppError>),
+    ChrootCommandCompleted(Result<ChrootCommandOutcome, AppError>),
     /// Chroot preparado.
     ChrootPrepared(Result<(), AppError>),
     /// Chroot limpo.

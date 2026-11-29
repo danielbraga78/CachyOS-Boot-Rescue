@@ -9,8 +9,6 @@ use ratatui::{
 
 use crate::app::{AppCommand, AppModel};
 use crate::storage::mount_plan::MountEntryStatus;
-use crate::ui::components::HelpFooter;
-use crate::ui::help_footer::default_bindings;
 use crate::ui::list_view::{ListView, ListViewState};
 use crate::ui::screens::Screen;
 
@@ -147,12 +145,6 @@ impl Screen for MountReviewScreen {
                     .title(" Confirmação "),
             );
         confirm.render(chunks[2], f.buffer_mut());
-
-        // Help footer
-        let footer = HelpFooter::new()
-            .bindings(default_bindings::mount_review())
-            .borders(true);
-        footer.render(chunks[2], f.buffer_mut());
     }
 
     fn handle_input(&mut self, key: KeyEvent, _app: &AppModel) -> Option<AppCommand> {
@@ -164,8 +156,68 @@ impl Screen for MountReviewScreen {
                 })
             }
             KeyCode::Char('r') => Some(AppCommand::RunDiscovery),
-            KeyCode::Esc => Some(AppCommand::Quit),
+            KeyCode::Esc => Some(AppCommand::BackToWelcome),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::AppModel;
+    use crate::app::state::AppState;
+    use crate::ui::draw_main_layout;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    fn render_to_string(app: &AppModel, screen: &mut MountReviewScreen) -> String {
+        let backend = TestBackend::new(120, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| draw_main_layout(frame, app, screen))
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<Vec<_>>()
+            .join("")
+    }
+
+    #[test]
+    fn test_mount_review_screen_renders_single_footer_with_contextual_keys() {
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        let mut screen = MountReviewScreen::new();
+
+        let content = render_to_string(&app, &mut screen);
+
+        // O rodapé global deve conter as teclas contextuais da tela de revisão de montagem
+        assert!(content.contains("↑/↓"), "rodapé deve conter '↑/↓'");
+        assert!(content.contains("y"), "rodapé deve conter 'y'");
+        assert!(content.contains("r"), "rodapé deve conter 'r'");
+        assert!(content.contains("Esc"), "rodapé deve conter 'Esc'");
+
+        // Não deve haver rodapé duplicado: "↑/↓" aparece apenas no rodapé
+        let up_down_count = content.matches("↑/↓").count();
+        assert_eq!(
+            up_down_count, 1,
+            "deve haver exatamente um rodapé com '↑/↓', encontrado {} ocorrências",
+            up_down_count
+        );
+    }
+
+    #[test]
+    fn test_mount_review_esc_returns_back_to_welcome() {
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        let mut screen = MountReviewScreen::new();
+
+        let command = screen
+            .handle_input(KeyEvent::from(KeyCode::Esc), &app)
+            .unwrap();
+        assert!(matches!(command, AppCommand::BackToWelcome));
     }
 }

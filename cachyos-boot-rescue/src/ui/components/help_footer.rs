@@ -196,6 +196,39 @@ pub mod default_bindings {
         }]
     }
 
+    pub fn repair_select() -> Vec<KeyBinding> {
+        vec![
+            KeyBinding {
+                key: "g".into(),
+                description: "Reparar GRUB".into(),
+            },
+            KeyBinding {
+                key: "l".into(),
+                description: "Reparar Limine".into(),
+            },
+            KeyBinding {
+                key: "i".into(),
+                description: "Reparar initramfs".into(),
+            },
+            KeyBinding {
+                key: "Esc".into(),
+                description: "Voltar".into(),
+            },
+        ]
+    }
+
+    pub fn repair_progress() -> Vec<KeyBinding> {
+        // Sem atalhos ativos durante a execução da transação de reparo
+        vec![]
+    }
+
+    pub fn repair_validation() -> Vec<KeyBinding> {
+        vec![KeyBinding {
+            key: "Esc/q".into(),
+            description: "Voltar ao diagnóstico".into(),
+        }]
+    }
+
     pub fn chroot_active() -> Vec<KeyBinding> {
         vec![
             KeyBinding {

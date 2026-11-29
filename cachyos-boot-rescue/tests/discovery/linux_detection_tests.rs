@@ -257,6 +257,71 @@ fn test_identify_from_metadata() {
 }
 
 #[test]
+fn test_identify_from_metadata_linux_root_x86_64() {
+    let devices = vec![
+        create_partition(
+            "/dev/sda1",
+            PartitionType::EfiSystem,
+            FilesystemType::Vfat,
+            512 * 1024 * 1024,
+            Some("EFI"),
+            None,
+        ),
+        // Partição raiz ext4 desmontada, com UUID e tipo GPT "Linux root (x86-64)"
+        create_partition(
+            "/dev/sda2",
+            PartitionType::LinuxRootX8664,
+            FilesystemType::Ext4,
+            50 * 1024 * 1024 * 1024,
+            Some("root"),
+            None,
+        ),
+        create_partition(
+            "/dev/sda3",
+            PartitionType::LinuxSwap,
+            FilesystemType::Swap,
+            8 * 1024 * 1024 * 1024,
+            None,
+            None,
+        ),
+    ];
+
+    let result = identify_from_metadata(&devices);
+    // Apenas sda2 (Linux root x86-64 via metadados) é candidata.
+    // EFI e swap continuam não sendo instalações Linux candidatas.
+    assert_eq!(result.len(), 1);
+
+    let root_candidate = result
+        .iter()
+        .find(|c| c.root_device.path == Path::new("/dev/sda2"));
+    assert!(root_candidate.is_some());
+    assert_eq!(root_candidate.unwrap().confidence, 15);
+    assert!(
+        root_candidate
+            .unwrap()
+            .reasons
+            .iter()
+            .any(|r| r.contains("metadados"))
+    );
+}
+
+#[test]
+fn test_identify_from_metadata_ext4_sozinho_nao_eh_candidato() {
+    // ext4 sem tipo de partição Linux não é candidata apenas pelo filesystem
+    let devices = vec![create_partition(
+        "/dev/sda1",
+        PartitionType::MicrosoftBasicData,
+        FilesystemType::Ext4,
+        50 * 1024 * 1024 * 1024,
+        Some("data"),
+        None,
+    )];
+
+    let result = identify_from_metadata(&devices);
+    assert!(result.is_empty());
+}
+
+#[test]
 fn test_parse_os_release() {
     let dir = tempdir().unwrap();
     let os_release = dir.path().join("os-release");

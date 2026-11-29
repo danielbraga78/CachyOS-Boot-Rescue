@@ -1,4 +1,4 @@
-use crate::app::events::AppError;
+use crate::app::events::{AppError, ChrootCommandOutcome};
 use crate::app::{AppCommand, AppEvent};
 use crate::chroot::{ChrootCommandConfig, ChrootManager};
 use crate::error::Error;
@@ -76,10 +76,14 @@ pub async fn run_chroot_task_with_state(
                     command_busy.store(false, Ordering::Release);
                 }
                 let event = match result {
-                    Ok(res) => AppEvent::ChrootCommandCompleted(Ok(format!(
-                        "exit={}, stdout={}",
-                        res.exit_code, res.stdout
-                    ))),
+                    Ok(res) => AppEvent::ChrootCommandCompleted(Ok(ChrootCommandOutcome {
+                        command: command.join(" "),
+                        exit_code: res.exit_code,
+                        stdout: res.stdout,
+                        stderr: res.stderr,
+                        timed_out: res.timed_out,
+                        truncated: res.truncated,
+                    })),
                     Err(e) => AppEvent::ChrootCommandCompleted(Err(AppError::from(e))),
                 };
                 if let Err(e) = event_tx.send(event).await {

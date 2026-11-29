@@ -1,5 +1,6 @@
 //! Estados de navegação da aplicação.
 
+use crate::app::events::ChrootCommandOutcome;
 use crate::app::model::{MountStage, OpId, OpKind};
 use crate::chroot::ChrootManager;
 use crate::diagnostic::types::{DiagnosticRun, Finding};
@@ -65,6 +66,15 @@ pub struct SharedData {
     pub mount_session: Option<MountSession>,
     /// Gerenciador de chroot (propriedade única).
     pub chroot_manager: Option<ChrootManager>,
+    /// Comandos enviados no chroot, usados para navegação do histórico.
+    pub chroot_command_history: Vec<String>,
+    /// Histórico de comandos executados no chroot.
+    ///
+    /// Persiste em `SharedData` para sobreviver à recriação da tela, que ocorre
+    /// a cada evento recebido pelo loop principal da aplicação.
+    pub chroot_history: Vec<ChrootCommandOutcome>,
+    /// Resultado do último comando executado no chroot.
+    pub chroot_last_result: Option<ChrootCommandOutcome>,
     /// Relatório de diagnóstico.
     pub diagnostic_report: Option<DiagnosticRun>,
     /// Plano de reparo aguardando revisão.

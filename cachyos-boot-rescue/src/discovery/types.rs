@@ -74,6 +74,11 @@ pub enum PartitionType {
     EfiSystem,
     /// Linux filesystem (GPT: 0FC63DAF-8483-4772-8E79-3D69D8477DE4).
     LinuxFilesystem,
+    /// Linux root (x86-64) (GPT: 4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709).
+    ///
+    /// Distinto de `LinuxFilesystem`: identifica a partição raiz pelo tipo de
+    /// partição GPT, sem presumir o filesystem atualmente formatado.
+    LinuxRootX8664,
     /// Linux swap (GPT: 0657FD6D-A4AB-43C4-84E5-0933C84B4F4F).
     LinuxSwap,
     /// Linux RAID (GPT: A19D880F-05FC-4D3B-A006-743F0F84911E).
@@ -418,6 +423,7 @@ impl PartitionType {
         match lower.as_str() {
             "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" => Self::EfiSystem,
             "0fc63daf-8483-4772-8e79-3d69d8477de4" => Self::LinuxFilesystem,
+            "4f68bce3-e8cd-4db1-96e7-fbcaf984b709" => Self::LinuxRootX8664,
             "0657fd6d-a4ab-43c4-84e5-0933c84b4f4f" => Self::LinuxSwap,
             "a19d880f-05fc-4d3b-a006-743f0f84911e" => Self::LinuxRaid,
             "e6d6d379-f507-44c2-a23c-238f2a3df928" => Self::LinuxLvm,
@@ -442,12 +448,12 @@ impl PartitionType {
         matches!(self, Self::EfiSystem)
     }
 
-    /// Retorna se é partição Linux (filesystem, RAID ou LVM).
+    /// Retorna se é partição Linux (filesystem, root x86-64, RAID ou LVM).
     /// Swap NÃO é considerado partição de instalação Linux candidata.
     pub fn is_linux_installation(&self) -> bool {
         matches!(
             self,
-            Self::LinuxFilesystem | Self::LinuxRaid | Self::LinuxLvm
+            Self::LinuxFilesystem | Self::LinuxRootX8664 | Self::LinuxRaid | Self::LinuxLvm
         )
     }
 
@@ -455,7 +461,11 @@ impl PartitionType {
     pub fn is_linux_any(&self) -> bool {
         matches!(
             self,
-            Self::LinuxFilesystem | Self::LinuxSwap | Self::LinuxRaid | Self::LinuxLvm
+            Self::LinuxFilesystem
+                | Self::LinuxRootX8664
+                | Self::LinuxSwap
+                | Self::LinuxRaid
+                | Self::LinuxLvm
         )
     }
 }
@@ -637,5 +647,34 @@ mod tests {
         // Verifica que fstab_content não vaza no relatório completo
         assert!(!json.contains("fstab_content"));
         assert!(!json.contains("secret-luks"));
+    }
+
+    #[test]
+    fn test_partition_type_linux_root_x86_64_guid() {
+        // GUID "Linux root (x86-64)" (4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709)
+        let guid = "4f68bce3-e8cd-4db1-96e7-fbcaf984b709";
+        assert_eq!(
+            PartitionType::from_string(guid),
+            PartitionType::LinuxRootX8664
+        );
+        // Reconhecimento é case-insensitive
+        assert_eq!(
+            PartitionType::from_string(&guid.to_uppercase()),
+            PartitionType::LinuxRootX8664
+        );
+        // Distinção semântica preservada: não é ESP nem LinuxFilesystem genérico,
+        // e não cai em OtherGpt
+        let pt = PartitionType::from_string(guid);
+        assert!(!pt.is_esp());
+        assert!(!matches!(pt, PartitionType::LinuxFilesystem));
+        assert!(!matches!(pt, PartitionType::OtherGpt(_)));
+    }
+
+    #[test]
+    fn test_partition_type_linux_root_x86_64_classificacao() {
+        // Sem a correção, este GUID virava OtherGpt e a partição era descartada.
+        let pt = PartitionType::from_string("4f68bce3-e8cd-4db1-96e7-fbcaf984b709");
+        assert!(pt.is_linux_installation());
+        assert!(pt.is_linux_any());
     }
 }

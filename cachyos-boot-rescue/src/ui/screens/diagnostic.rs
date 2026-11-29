@@ -2,12 +2,9 @@
 
 use crate::app::state::SharedData;
 use crate::diagnostic::types::{DiagnosticReport, Finding, Severity};
-use crate::ui::components::HelpFooter;
-use crate::ui::help_footer::default_bindings;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    prelude::Widget,
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, List, ListItem, Paragraph, Wrap},
@@ -35,7 +32,6 @@ pub fn render_diagnostic(f: &mut Frame, area: Rect, shared: &SharedData) {
             Constraint::Min(10),   // Summary
             Constraint::Length(3), // Divider
             Constraint::Min(5),    // Findings list
-            Constraint::Length(3), // Help footer
         ])
         .split(area);
 
@@ -47,12 +43,6 @@ pub fn render_diagnostic(f: &mut Frame, area: Rect, shared: &SharedData) {
 
     // Findings
     render_findings(f, chunks[3], report);
-
-    // Help footer
-    let footer = HelpFooter::new()
-        .bindings(default_bindings::diagnostic())
-        .borders(true);
-    footer.render(chunks[4], f.buffer_mut());
 }
 
 fn render_header(f: &mut Frame, area: Rect, report: &DiagnosticReport) {

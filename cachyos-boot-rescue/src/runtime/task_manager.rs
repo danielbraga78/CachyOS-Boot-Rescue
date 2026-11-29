@@ -114,6 +114,9 @@ impl TaskManager {
             AppCommand::ShowTransactionReview { .. }
             | AppCommand::ConfirmTransaction
             | AppCommand::CancelTransaction
+            | AppCommand::SelectInstall { .. }
+            | AppCommand::BackToDiscovery
+            | AppCommand::BackToWelcome
             | AppCommand::TerminalResize
             | AppCommand::Tick => {}
             AppCommand::Quit => self.shutdown_all().await,

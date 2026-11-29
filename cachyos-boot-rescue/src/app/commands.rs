@@ -11,6 +11,9 @@ use std::path::PathBuf;
 pub enum AppCommand {
     /// Inicia descoberta de hardware/instalações.
     RunDiscovery,
+    /// Move a seleção na lista de instalações para o índice informado.
+    /// Não inicia operação; apenas atualiza o estado de navegação no modelo.
+    SelectInstall { idx: usize },
     /// Constrói plano de montagem para o candidato selecionado.
     BuildMountPlan { candidate_idx: usize },
     /// Executa montagem com o plano fornecido.
@@ -28,6 +31,10 @@ pub enum AppCommand {
     ExportReport { output_path: PathBuf },
     /// Sai da aplicação.
     Quit,
+    /// Volta da seleção de instalação para a tela de descoberta.
+    BackToDiscovery,
+    /// Volta para a tela de boas-vindas (cancela operações em andamento quando apropriado).
+    BackToWelcome,
     /// Abre revisão humana de um plano de reparo; não executa comandos.
     ShowTransactionReview { plan: RepairPlan },
     /// Confirma o plano atualmente exibido.

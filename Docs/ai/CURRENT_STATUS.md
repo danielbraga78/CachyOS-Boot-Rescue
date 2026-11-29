@@ -86,6 +86,21 @@ Testes automatizados não comprovam compatibilidade com hardware real.
 - **Janela TOCTOU residual**: A re-validação em `restore_one` imediatamente antes do `rename` reduz mas não elimina completamente a janela de corrida entre verificação e publicação. Eliminação total exigiria `renameat2` com `RENAME_EXCHANGE` (Linux 4.18+) ou cooperação via lock de arquivo, não implementada por portabilidade.
 - Suporte a outras distribuições e layouts não testados não deve ser afirmado sem evidência.
 
+### Evidência de validação — VM CachyOS Live (UEFI)
+
+Na VM CachyOS Live inicializada em UEFI, a descoberta relatou "Nenhuma instalação
+Linux encontrada" embora existisse `sda2` (ext4, não montada) com tipo GPT
+"Linux root (x86-64)" (`4f68bce3-e8cd-4db1-96e7-fbcaf984b709`):
+`PartitionType::from_string` não reconhecia o GUID e classificava a partição como
+`OtherGpt`, então `identify_from_metadata()` a descartava.
+
+O GUID agora é reconhecido como a variante distinta `LinuxRootX8664`, tratada como
+candidata a instalação Linux por metadados (confiança 15) sem presumir o
+filesystem. Partições EFI e swap continuam não sendo candidatas.
+
+Esta evidência registra o comportamento observado na VM e **não** afirma
+compatibilidade geral em hardware nem sucesso de boot.
+
 ## Fase 9 — Integração, segurança e compatibilidade (Concluída em 28/11/2026)
 
 ### Escopo executado

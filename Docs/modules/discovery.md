@@ -48,9 +48,10 @@ Dois modos de detecção:
 - Detecta subvolumes Btrfs (`@`, `@root`, `root`)
 
 #### `identify_from_metadata()` - Metadados de partições não montadas
-- Usa apenas tipo de partição GPT (LinuxFilesystem, LinuxRaid, LinuxLvm)
+- Usa tipo de partição GPT (LinuxFilesystem, **LinuxRootX8664** "Linux root (x86-64)", LinuxRaid, LinuxLvm)
 - **Não considera partições swap como instalações candidatas**
 - Confiança baixa (15) por ser apenas metadados
+- O filesystem por si só (ex: ext4) **não** classifica a partição: é exigido o tipo de partição GPT correspondente
 
 ### 5. `uefi.rs` - Detecção de Estado UEFI/BIOS
 

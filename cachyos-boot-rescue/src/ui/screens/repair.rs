@@ -191,3 +191,124 @@ impl Screen for RepairResultScreen {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::state::AppState;
+    use crate::app::{AppCommand, AppModel};
+    use crate::repair::RepairKind;
+
+    fn make_app_with_repair_select() -> AppModel {
+        let mut app = AppModel::default();
+        app.state = AppState::RepairSelect {
+            candidate_idx: 0,
+            findings: Vec::new(),
+        };
+        app
+    }
+
+    #[test]
+    fn test_repair_select_g_builds_grub_plan() {
+        let app = make_app_with_repair_select();
+        let mut screen = RepairSelectionScreen;
+
+        let command = screen
+            .handle_input(KeyEvent::from(KeyCode::Char('g')), &app)
+            .unwrap();
+        assert!(matches!(
+            command,
+            AppCommand::BuildRepairPlan {
+                candidate_idx: 0,
+                kind: RepairKind::Grub
+            }
+        ));
+    }
+
+    #[test]
+    fn test_repair_select_l_builds_limine_plan() {
+        let app = make_app_with_repair_select();
+        let mut screen = RepairSelectionScreen;
+
+        let command = screen
+            .handle_input(KeyEvent::from(KeyCode::Char('l')), &app)
+            .unwrap();
+        assert!(matches!(
+            command,
+            AppCommand::BuildRepairPlan {
+                candidate_idx: 0,
+                kind: RepairKind::Limine
+            }
+        ));
+    }
+
+    #[test]
+    fn test_repair_select_i_builds_initramfs_plan() {
+        let app = make_app_with_repair_select();
+        let mut screen = RepairSelectionScreen;
+
+        let command = screen
+            .handle_input(KeyEvent::from(KeyCode::Char('i')), &app)
+            .unwrap();
+        assert!(matches!(
+            command,
+            AppCommand::BuildRepairPlan {
+                candidate_idx: 0,
+                kind: RepairKind::Initramfs
+            }
+        ));
+    }
+
+    #[test]
+    fn test_repair_select_esc_returns_back_to_diagnostic() {
+        let app = make_app_with_repair_select();
+        let mut screen = RepairSelectionScreen;
+
+        let command = screen
+            .handle_input(KeyEvent::from(KeyCode::Esc), &app)
+            .unwrap();
+        assert!(matches!(command, AppCommand::BackToDiagnostic));
+    }
+
+    #[test]
+    fn test_repair_result_esc_returns_back_to_diagnostic() {
+        let mut app = AppModel::default();
+        app.state = AppState::RepairValidation {
+            result: crate::repair::RepairResult {
+                success: true,
+                message: "test".to_string(),
+                modified_paths: Vec::new(),
+                created_paths: Vec::new(),
+                command_results: Vec::new(),
+            },
+            validation: None,
+        };
+        let mut screen = RepairResultScreen;
+
+        let command = screen
+            .handle_input(KeyEvent::from(KeyCode::Esc), &app)
+            .unwrap();
+        assert!(matches!(command, AppCommand::BackToDiagnostic));
+    }
+
+    #[test]
+    fn test_repair_result_q_returns_back_to_diagnostic() {
+        let mut app = AppModel::default();
+        app.state = AppState::RepairValidation {
+            result: crate::repair::RepairResult {
+                success: true,
+                message: "test".to_string(),
+                modified_paths: Vec::new(),
+                created_paths: Vec::new(),
+                command_results: Vec::new(),
+            },
+            validation: None,
+        };
+        let mut screen = RepairResultScreen;
+
+        let command = screen
+            .handle_input(KeyEvent::from(KeyCode::Char('q')), &app)
+            .unwrap();
+        assert!(matches!(command, AppCommand::BackToDiagnostic));
+    }
+}

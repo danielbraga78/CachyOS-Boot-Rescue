@@ -8,8 +8,6 @@ use ratatui::{
 };
 
 use crate::app::{AppCommand, AppModel};
-use crate::ui::components::HelpFooter;
-use crate::ui::help_footer::default_bindings;
 use crate::ui::screens::Screen;
 
 /// Welcome screen.
@@ -26,11 +24,7 @@ impl Screen for WelcomeScreen {
     fn render(&mut self, area: Rect, f: &mut Frame, _app: &AppModel) {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(3),
-                Constraint::Min(10),
-                Constraint::Length(3),
-            ])
+            .constraints([Constraint::Length(3), Constraint::Min(10)])
             .split(area);
 
         // Title
@@ -102,12 +96,6 @@ impl Screen for WelcomeScreen {
             .style(Style::default().bg(Color::DarkGray))
             .alignment(Alignment::Center);
         content_widget.render(chunks[1], f.buffer_mut());
-
-        // Help footer
-        let footer = HelpFooter::new()
-            .bindings(default_bindings::welcome())
-            .borders(true);
-        footer.render(chunks[2], f.buffer_mut());
     }
 
     fn handle_input(&mut self, key: KeyEvent, _app: &AppModel) -> Option<AppCommand> {
@@ -116,5 +104,52 @@ impl Screen for WelcomeScreen {
             KeyCode::Esc | KeyCode::Char('q') => Some(AppCommand::Quit),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::AppModel;
+    use crate::app::state::AppState;
+    use crate::ui::draw_main_layout;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    fn render_to_string(app: &AppModel, screen: &mut WelcomeScreen) -> String {
+        let backend = TestBackend::new(120, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| draw_main_layout(frame, app, screen))
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<Vec<_>>()
+            .join("")
+    }
+
+    #[test]
+    fn test_welcome_screen_renders_single_footer_with_contextual_keys() {
+        let mut app = AppModel::default();
+        app.state = AppState::Welcome;
+        let mut screen = WelcomeScreen::new();
+
+        let content = render_to_string(&app, &mut screen);
+
+        // O rodapé global deve conter as teclas contextuais da tela de boas-vindas
+        assert!(content.contains("Enter"), "rodapé deve conter 'Enter'");
+        assert!(content.contains("Esc/q"), "rodapé deve conter 'Esc/q'");
+
+        // Não deve haver rodapé duplicado: "Esc/q" aparece apenas no rodapé,
+        // não no conteúdo da tela de boas-vindas
+        let esc_q_count = content.matches("Esc/q").count();
+        assert_eq!(
+            esc_q_count, 1,
+            "deve haver exatamente um rodapé com 'Esc/q', encontrado {} ocorrências",
+            esc_q_count
+        );
     }
 }

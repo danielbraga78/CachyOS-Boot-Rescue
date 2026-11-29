@@ -1,5 +1,6 @@
 //! Reducer puro para transições de estado.
 
+use crate::app::events::ChrootCommandOutcome;
 use crate::app::state::{AppState, OperationState};
 use crate::app::{AppCommand, AppEvent, AppModel, OpId, OpKind};
 
@@ -127,9 +128,29 @@ pub fn reduce(model: AppModel, event: AppEvent) -> (AppModel, Vec<AppCommand>) {
             };
             model.operation = OperationState::Idle;
         }
-        AppEvent::ChrootCommandCompleted(_) => {
+        AppEvent::ChrootCommandCompleted(result) => {
+            match result {
+                Ok(outcome) => {
+                    // Persiste resultado e histórico: sobrevivem à recriação da tela.
+                    model.shared.chroot_history.push(outcome.clone());
+                    model.shared.chroot_last_result = Some(outcome);
+                }
+                Err(e) => {
+                    // Não descarta falhas silenciosamente: registra o erro no histórico.
+                    let outcome = ChrootCommandOutcome {
+                        command: String::new(),
+                        exit_code: -1,
+                        stdout: String::new(),
+                        stderr: e.to_string(),
+                        timed_out: false,
+                        truncated: false,
+                    };
+                    model.shared.chroot_history.push(outcome.clone());
+                    model.shared.chroot_last_result = Some(outcome);
+                }
+            }
             model.operation = OperationState::Idle;
-            // Mantém ChrootActive, apenas loga resultado
+            // Mantém ChrootActive
         }
         AppEvent::ChrootPrepared(Ok(_)) => {
             model.operation = OperationState::Idle;

@@ -4,11 +4,13 @@ use std::{
 };
 
 use crossterm::{
+    cursor::Show,
     event::{self, Event, KeyEventKind},
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
 use ratatui::{Terminal, backend::CrosstermBackend};
+use tracing::error;
 
 use crate::{
     app::{AppCommand, AppModel, AppState, MountStage, OpId, OpKind, OperationState, reduce},
@@ -18,6 +20,46 @@ use crate::{
     },
     ui::{draw_main_layout, screens::screen_for_state},
 };
+
+/// Guarda RAII que restaura o terminal ao ser dropado.
+///
+/// Executa todas as ações de restauração pendentes, mesmo que alguma falhe,
+/// e registra os erros sem ocultá-los. Garante que raw mode e tela alternativa
+/// sejam desativados em qualquer caminho de saída de `App::run`, incluindo
+/// erros durante a configuração parcial e durante o loop principal.
+struct TerminalGuard {
+    actions: Vec<Box<dyn FnOnce() -> crate::error::Result<()> + Send + 'static>>,
+}
+
+impl TerminalGuard {
+    fn new() -> Self {
+        Self {
+            actions: Vec::new(),
+        }
+    }
+
+    fn push<F>(&mut self, action: F)
+    where
+        F: FnOnce() -> crate::error::Result<()> + Send + 'static,
+    {
+        self.actions.push(Box::new(action));
+    }
+}
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        let mut errors = Vec::new();
+        // Restaura em ordem reversa (LIFO): última ação registrada é desfeita primeiro.
+        for action in self.actions.drain(..).rev() {
+            if let Err(e) = action() {
+                errors.push(e);
+            }
+        }
+        for e in &errors {
+            error!(error = %e, "Falha ao restaurar terminal");
+        }
+    }
+}
 
 /// Aplicação principal da TUI.
 pub struct App {
@@ -56,45 +98,66 @@ impl App {
     }
 
     /// Inicia a aplicação em modo TUI.
+    ///
+    /// O `TerminalGuard` criado em `setup_terminal` garante a restauração do
+    /// terminal (raw mode, tela alternativa e cursor) em qualquer caminho de
+    /// saída, incluindo erros de configuração parcial e durante o loop.
     pub async fn run() -> crate::error::Result<()> {
         let mut app = Self::new();
-        app.setup_terminal()?;
+        let _guard = app.setup_terminal()?;
         let task_manager = app.task_manager.take().expect("task manager initialized");
         tokio::spawn(task_manager.run());
 
-        while !app.should_quit {
-            app.draw()?;
-            app.handle_input_events().await?;
-            app.handle_runtime_events().await?;
+        let result = app.run_loop().await;
 
-            if app.last_tick.elapsed() >= Duration::from_millis(250) {
-                app.command_tx
+        // Envia comando de saída ao gerenciador de tarefas no caminho normal.
+        let _ = app.command_tx.send(AppCommand::Quit).await;
+
+        // `guard` é dropado aqui, restaurando o terminal mesmo se `result` for Err.
+        result
+    }
+
+    /// Configura o terminal passo a passo, registrando cada ação no guard para
+    /// restauração automática em caso de falha parcial.
+    fn setup_terminal(&mut self) -> crate::error::Result<TerminalGuard> {
+        let mut guard = TerminalGuard::new();
+
+        enable_raw_mode().map_err(|error| crate::error::Error::internal(error.to_string()))?;
+        guard.push(move || {
+            disable_raw_mode().map_err(|error| crate::error::Error::internal(error.to_string()))
+        });
+
+        execute!(io::stdout(), EnterAlternateScreen,)
+            .map_err(|error| crate::error::Error::internal(error.to_string()))?;
+        guard.push(move || {
+            execute!(io::stdout(), LeaveAlternateScreen,)
+                .map_err(|error| crate::error::Error::internal(error.to_string()))
+        });
+
+        // Mostra o cursor caso tenha sido ocultado durante a execução.
+        guard.push(move || {
+            execute!(io::stdout(), Show,)
+                .map_err(|error| crate::error::Error::internal(error.to_string()))
+        });
+
+        Ok(guard)
+    }
+
+    /// Loop principal da aplicação. Executado depois do terminal estar configurado.
+    async fn run_loop(&mut self) -> crate::error::Result<()> {
+        while !self.should_quit {
+            self.draw()?;
+            self.handle_input_events().await?;
+            self.handle_runtime_events().await?;
+
+            if self.last_tick.elapsed() >= Duration::from_millis(250) {
+                self.command_tx
                     .send(AppCommand::Tick)
                     .await
                     .map_err(|error| crate::error::Error::internal(error.to_string()))?;
-                app.last_tick = Instant::now();
+                self.last_tick = Instant::now();
             }
         }
-
-        app.shutdown().await?;
-        Ok(())
-    }
-
-    fn setup_terminal(&mut self) -> crate::error::Result<()> {
-        enable_raw_mode().map_err(|error| crate::error::Error::internal(error.to_string()))?;
-        execute!(io::stdout(), EnterAlternateScreen,)
-            .map_err(|error| crate::error::Error::internal(error.to_string()))?;
-        Ok(())
-    }
-
-    async fn shutdown(&mut self) -> crate::error::Result<()> {
-        let _ = self.command_tx.send(AppCommand::Quit).await;
-        disable_raw_mode().map_err(|error| crate::error::Error::internal(error.to_string()))?;
-        execute!(io::stdout(), LeaveAlternateScreen,)
-            .map_err(|error| crate::error::Error::internal(error.to_string()))?;
-        self.terminal
-            .show_cursor()
-            .map_err(|error| crate::error::Error::internal(error.to_string()))?;
         Ok(())
     }
 
@@ -173,6 +236,22 @@ impl App {
                 self.model.shared.last_error = None;
                 self.current_screen = screen_for_state(&self.model.state);
             }
+            AppCommand::SelectInstall { idx } => {
+                // Atualiza somente a navegação: nenhuma operação é iniciada.
+                // Clampa ao número de candidatos; nenhum candidato => None.
+                let candidate_count = self
+                    .model
+                    .shared
+                    .discovery_report
+                    .as_ref()
+                    .map(|report| report.linux_candidates.len())
+                    .unwrap_or(0);
+                self.model.selected_install = if candidate_count == 0 {
+                    None
+                } else {
+                    Some((*idx).min(candidate_count - 1))
+                };
+            }
             AppCommand::BuildMountPlan { candidate_idx } => {
                 self.model.selected_install = Some(*candidate_idx);
                 self.model.operation = OperationState::Running {
@@ -207,7 +286,11 @@ impl App {
                 };
                 self.current_screen = screen_for_state(&self.model.state);
             }
-            AppCommand::ExecuteChrootCommand { .. } => {
+            AppCommand::ExecuteChrootCommand { command } => {
+                let command = command.join(" ");
+                if !command.is_empty() {
+                    self.model.shared.chroot_command_history.push(command);
+                }
                 self.model.operation = OperationState::Running {
                     op_id: OpId::new(),
                     kind: OpKind::ChrootCommand,
@@ -231,6 +314,16 @@ impl App {
                 self.model.operation = OperationState::Idle;
                 self.current_screen = screen_for_state(&self.model.state);
             }
+            AppCommand::BackToDiscovery => {
+                self.model.state = AppState::Discovery;
+                self.model.operation = OperationState::Idle;
+                self.current_screen = screen_for_state(&self.model.state);
+            }
+            AppCommand::BackToWelcome => {
+                self.model.state = AppState::Welcome;
+                self.model.operation = OperationState::Idle;
+                self.current_screen = screen_for_state(&self.model.state);
+            }
             AppCommand::Quit => {
                 self.should_quit = true;
                 self.model.state = AppState::Quit;
@@ -247,5 +340,106 @@ impl App {
 impl Default for App {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    /// Cria um closure que move um Arc<AtomicBool> e o marca quando chamado.
+    fn flag_action(
+        flag: Arc<AtomicBool>,
+    ) -> Box<dyn FnOnce() -> crate::error::Result<()> + Send + 'static> {
+        Box::new(move || {
+            flag.store(true, Ordering::SeqCst);
+            Ok(())
+        })
+    }
+
+    /// Cria um closure que sempre falha.
+    fn failing_action() -> Box<dyn FnOnce() -> crate::error::Result<()> + Send + 'static> {
+        Box::new(|| Err(crate::error::Error::internal("falha simulada")))
+    }
+
+    #[test]
+    fn test_terminal_guard_no_actions_is_noop() {
+        let guard = TerminalGuard::new();
+        // Drop não deve fazer pânico (Drop não retorna Resultado).
+        drop(guard);
+    }
+
+    #[test]
+    fn test_terminal_guard_calls_single_action() {
+        let called = Arc::new(AtomicBool::new(false));
+        let mut guard = TerminalGuard::new();
+        guard.push(flag_action(Arc::clone(&called)));
+
+        drop(guard);
+        assert!(called.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn test_terminal_guard_calls_actions_in_reverse_order() {
+        let first = Arc::new(AtomicBool::new(false));
+        let second = Arc::new(AtomicBool::new(false));
+        let third = Arc::new(AtomicBool::new(false));
+        let order = Arc::new(Mutex::new(Vec::<String>::new()));
+
+        let mut guard = TerminalGuard::new();
+        let order_clone = Arc::clone(&order);
+        let first_clone = Arc::clone(&first);
+        guard.push(Box::new(move || {
+            order_clone.lock().unwrap().push("first".to_string());
+            first_clone.store(true, Ordering::SeqCst);
+            Ok(())
+        }));
+        let order_clone = Arc::clone(&order);
+        let second_clone = Arc::clone(&second);
+        guard.push(Box::new(move || {
+            order_clone.lock().unwrap().push("second".to_string());
+            second_clone.store(true, Ordering::SeqCst);
+            Ok(())
+        }));
+        let order_clone = Arc::clone(&order);
+        let third_clone = Arc::clone(&third);
+        guard.push(Box::new(move || {
+            order_clone.lock().unwrap().push("third".to_string());
+            third_clone.store(true, Ordering::SeqCst);
+            Ok(())
+        }));
+
+        drop(guard);
+
+        assert!(first.load(Ordering::SeqCst));
+        assert!(second.load(Ordering::SeqCst));
+        assert!(third.load(Ordering::SeqCst));
+        // Ordem de execução: terceiro, segundo, primeiro (LIFO)
+        let recorded = order.lock().unwrap();
+        assert_eq!(*recorded, vec!["third", "second", "first"]);
+    }
+
+    #[test]
+    fn test_terminal_guard_failing_action_does_not_block_others() {
+        let after_failure = Arc::new(AtomicBool::new(false));
+        let mut guard = TerminalGuard::new();
+        guard.push(failing_action());
+        guard.push(flag_action(Arc::clone(&after_failure)));
+
+        drop(guard);
+
+        // A ação após uma falha ainda deve ser executada (tentamos todas as restaurações).
+        assert!(after_failure.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn test_run_returns_error_without_real_terminal() {
+        // Em ambiente sem terminal real (headless), enable_raw_mode deve falhar
+        // e run() deve retornar erro sem deixar o terminal em estado inconsistente.
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let result = rt.block_on(App::run());
+        assert!(result.is_err(), "run() deve falhar sem terminal real");
     }
 }
