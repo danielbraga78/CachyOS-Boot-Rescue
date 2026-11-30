@@ -12,13 +12,13 @@
 
 ## Release atual
 
-[`v0.1.0-test.5`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.5)
-publica `cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst`.
+[`v0.1.0-test.7`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.7)
+publica `cachyos-boot-rescue-0.1.0-8-x86_64.pkg.tar.zst`.
 
-- Tag-fonte: `source-v0.1.0-test.5.1`.
-- SHA-256 do fonte: `30e567249863a12e921f690648801a47c7712dc80513a448bc2291b7a33b0dc8`.
-- SHA-256 do pacote: `f9ed6635949fcd25916ecd522c2e694fc69112ac7d1412b9c18e59bc5b37694b`.
-- CI de release: [46272822568](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46272822568).
+- Tag-fonte: `source-v0.1.0-test.7.1`.
+- SHA-256 do fonte: `dabb6d2c32829e7d2f95bcec5f86a1a260f29bde1b1a3be780105b5fb2da14da`.
+- SHA-256 do pacote: `958a12f6862a6a0ab9bf3b03318df3b4658328166c2da5e013e718b44a0d0e72`.
+- CI de release: [46331496029](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46331496029).
 - Checksums publicados foram baixados e verificados.
 
 ### Candidato de pré-release `v0.1.0-test.6`
@@ -44,7 +44,7 @@ publica `cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst`.
 - [x] A tag imutável `v0.1.0-test.6` não foi publicada como release.
 - [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
 
-### Candidato de pré-release `v0.1.0-test.7`
+### Pré-release publicada `v0.1.0-test.7`
 
 - [x] Testes de estado/redraw da aplicação usam `TestBackend`, sem criar
   terminais Crossterm em paralelo; validação Rust local passou com 374 testes.
@@ -59,7 +59,10 @@ publica `cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst`.
   ausência de pacote `-debug`.
 - [x] SHA-256 do pacote local candidato:
   `8d5f195fb8862f88aae956f036a9910e2d166ef7e437a91ba8f6bdfd3d79c84d`.
-- [ ] Workflow e publicação dos assets de `v0.1.0-test.7` pendentes.
+- [x] Workflow passou integralmente:
+  [46331496029](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46331496029).
+- [x] Pré-release publicada com pacote e checksums SHA-256/SHA-512; assets
+  baixados e verificados.
 - [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
 
 É uma pré-release experimental. Testes automatizados e sucesso do workflow não

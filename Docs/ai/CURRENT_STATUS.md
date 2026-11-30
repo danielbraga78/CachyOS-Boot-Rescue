@@ -68,8 +68,8 @@ O plano ativo de refinamento da TUI está em
     limpos.
 
 A pré-release atual é
-[`v0.1.0-test.5`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.5),
-pacote Arch `cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst`.
+[`v0.1.0-test.7`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.7),
+pacote Arch `cachyos-boot-rescue-0.1.0-8-x86_64.pkg.tar.zst`.
 
 ## Pendências e limites técnicos
 
@@ -96,13 +96,13 @@ cenários sem evidência como `untested`.
   `cargo test --all-targets` (374 testes) e `cargo build --locked` passaram.
 - CI passou, incluindo build e testes MSRV com Rust 1.99.0:
   [46272494201](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46272494201).
-- Workflow da pré-release passou:
-  [46272822568](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46272822568).
-- A tag-fonte imutável `source-v0.1.0-test.5.1` tem SHA-256
-  `30e567249863a12e921f690648801a47c7712dc80513a448bc2291b7a33b0dc8`.
+- Workflow da pré-release `v0.1.0-test.7` passou:
+  [46331496029](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46331496029).
+- A tag-fonte imutável `source-v0.1.0-test.7.1` tem SHA-256
+  `dabb6d2c32829e7d2f95bcec5f86a1a260f29bde1b1a3be780105b5fb2da14da`.
 - O pacote publicado teve SHA-256
-  `f9ed6635949fcd25916ecd522c2e694fc69112ac7d1412b9c18e59bc5b37694b`;
-  os checksums SHA-256 e SHA-512 foram verificados.
+  `958a12f6862a6a0ab9bf3b03318df3b4658328166c2da5e013e718b44a0d0e72`;
+  os checksums SHA-256 e SHA-512 foram baixados e verificados.
 - `namcap` não reportou erros. Os avisos existentes tratam de diretórios de
   runtime vazios e dependências implicitamente satisfeitas.
 

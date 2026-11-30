@@ -2,12 +2,12 @@
 
 ## Estado atual
 
-- Pacote: `cachyos-boot-rescue` `0.1.0-6`, arquitetura `x86_64`.
-- Pré-release: [`v0.1.0-test.5`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.5).
-- Fonte imutável: `source-v0.1.0-test.5.1`, SHA-256
-  `30e567249863a12e921f690648801a47c7712dc80513a448bc2291b7a33b0dc8`.
+- Pacote: `cachyos-boot-rescue` `0.1.0-8`, arquitetura `x86_64`.
+- Pré-release: [`v0.1.0-test.7`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.7).
+- Fonte imutável: `source-v0.1.0-test.7.1`, SHA-256
+  `dabb6d2c32829e7d2f95bcec5f86a1a260f29bde1b1a3be780105b5fb2da14da`.
 - SHA-256 do pacote publicado:
-  `f9ed6635949fcd25916ecd522c2e694fc69112ac7d1412b9c18e59bc5b37694b`.
+  `958a12f6862a6a0ab9bf3b03318df3b4658328166c2da5e013e718b44a0d0e72`.
 
 ## Build e verificações
 
@@ -16,7 +16,7 @@ Na pasta `packaging/`:
 ```bash
 makepkg --printsrcinfo | diff -u .SRCINFO -
 makepkg --cleanbuild --noconfirm --nodeps
-namcap PKGBUILD cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst
+namcap PKGBUILD cachyos-boot-rescue-0.1.0-8-x86_64.pkg.tar.zst
 ```
 
 O pacote usa `cargo build --release --locked` e executa
