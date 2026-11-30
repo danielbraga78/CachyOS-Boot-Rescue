@@ -21,6 +21,26 @@ publica `cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst`.
 - CI de release: [46272822568](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46272822568).
 - Checksums publicados foram baixados e verificados.
 
+### Candidato de pré-release `v0.1.0-test.6`
+
+- [x] Refinamento da TUI: overlays modais, tema compartilhado, redraw sob
+  demanda e layouts adaptativos; 374 testes passam localmente.
+- [x] Tag-fonte imutável `source-v0.1.0-test.6.1` publicada; SHA-256 do
+  arquivo-fonte `5c6cb19909397b9a71a3c15f12ddc302d77d2271f9bc49cdddb059086b10b951`.
+- [x] `cargo fmt --check`, Clippy, `cargo test --all-targets` e
+  `cargo build --locked` passaram localmente.
+- [x] `makepkg --cleanbuild --noconfirm --nodeps` passou, incluindo `check()`,
+  e gerou `cachyos-boot-rescue-0.1.0-7-x86_64.pkg.tar.zst`; o binário
+  respondeu `cachyos-boot-rescue 0.1.0`.
+- [x] `namcap` não reportou erros; os avisos de diretórios vazios e
+  dependências implicitamente satisfeitas são os já documentados.
+- [x] Metadados confirmam `0.1.0-7`, `x86_64`, dependência `gcc-libs` e
+  ausência de pacote `-debug`.
+- [x] SHA-256 do pacote local candidato:
+  `a11bc238fb05e856a3cdb91a87a92366b27270b2ed018f58ddaae6be0fadfe04`.
+- [ ] Workflow e publicação dos assets de `v0.1.0-test.6` pendentes.
+- [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
+
 É uma pré-release experimental. Testes automatizados e sucesso do workflow não
 certificam instalação, reparo ou boot em VM/hardware real; consulte o
 [status atual](../ai/CURRENT_STATUS.md) e a

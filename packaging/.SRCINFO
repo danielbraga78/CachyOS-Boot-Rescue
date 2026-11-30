@@ -1,7 +1,7 @@
 pkgbase = cachyos-boot-rescue
 	pkgdesc = Read-first Linux boot diagnosis and recovery planning for CachyOS and Arch Linux
 	pkgver = 0.1.0
-	pkgrel = 6
+	pkgrel = 7
 	url = https://github.com/danielbraga78/CachyOS-Boot-Rescue
 	arch = x86_64
 	license = MIT
@@ -14,7 +14,7 @@ pkgbase = cachyos-boot-rescue
 	optdepends = mkinitcpio: initramfs regeneration via mkinitcpio -P
 	optdepends = efibootmgr: EFI NVRAM entry inspection (read-only)
 	options = !debug
-	source = cachyos-boot-rescue-0.1.0.tar.gz::https://github.com/danielbraga78/CachyOS-Boot-Rescue/archive/refs/tags/source-v0.1.0-test.5.1.tar.gz
-	sha256sums = 30e567249863a12e921f690648801a47c7712dc80513a448bc2291b7a33b0dc8
+	source = cachyos-boot-rescue-0.1.0.tar.gz::https://github.com/danielbraga78/CachyOS-Boot-Rescue/archive/refs/tags/source-v0.1.0-test.6.1.tar.gz
+	sha256sums = 5c6cb19909397b9a71a3c15f12ddc302d77d2271f9bc49cdddb059086b10b951
 
 pkgname = cachyos-boot-rescue
