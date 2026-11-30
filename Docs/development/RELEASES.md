@@ -38,7 +38,28 @@ publica `cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst`.
   ausência de pacote `-debug`.
 - [x] SHA-256 do pacote local candidato:
   `a11bc238fb05e856a3cdb91a87a92366b27270b2ed018f58ddaae6be0fadfe04`.
-- [ ] Workflow e publicação dos assets de `v0.1.0-test.6` pendentes.
+- [x] Workflow [46330176929](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46330176929)
+  falhou em `cargo test --all-targets --locked`: oito testes tentavam criar
+  terminais Crossterm em paralelo no runner headless.
+- [x] A tag imutável `v0.1.0-test.6` não foi publicada como release.
+- [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
+
+### Candidato de pré-release `v0.1.0-test.7`
+
+- [x] Testes de estado/redraw da aplicação usam `TestBackend`, sem criar
+  terminais Crossterm em paralelo; validação Rust local passou com 374 testes.
+- [x] Tag-fonte imutável `source-v0.1.0-test.7.1` publicada; SHA-256 do
+  arquivo-fonte `dabb6d2c32829e7d2f95bcec5f86a1a260f29bde1b1a3be780105b5fb2da14da`.
+- [x] `makepkg --cleanbuild --noconfirm --nodeps` passou, incluindo `check()`,
+  e gerou `cachyos-boot-rescue-0.1.0-8-x86_64.pkg.tar.zst`; o binário
+  respondeu `cachyos-boot-rescue 0.1.0`.
+- [x] `namcap` não reportou erros; apenas os avisos conhecidos de diretórios
+  vazios e dependências implicitamente satisfeitas.
+- [x] Metadados confirmam `0.1.0-8`, `x86_64`, dependência `gcc-libs` e
+  ausência de pacote `-debug`.
+- [x] SHA-256 do pacote local candidato:
+  `8d5f195fb8862f88aae956f036a9910e2d166ef7e437a91ba8f6bdfd3d79c84d`.
+- [ ] Workflow e publicação dos assets de `v0.1.0-test.7` pendentes.
 - [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendentes.
 
 É uma pré-release experimental. Testes automatizados e sucesso do workflow não
