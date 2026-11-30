@@ -1,7 +1,8 @@
+use crate::ui::theme::{default_text_style, selected_style};
 use ratatui::{
     buffer::Buffer,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Color, Style},
     widgets::{Block, Borders, Clear, Paragraph, StatefulWidget, Widget},
 };
 
@@ -100,7 +101,7 @@ impl Widget for &ErrorDialogState {
         };
 
         let message = Paragraph::new(self.message.clone())
-            .style(Style::default().fg(Color::White))
+            .style(default_text_style())
             .alignment(Alignment::Center)
             .wrap(ratatui::widgets::Wrap { trim: true });
         message.render(message_area, buf);
@@ -113,12 +114,9 @@ impl Widget for &ErrorDialogState {
 
         // Export button
         let export_style = if matches!(self.action, ErrorDialogAction::Export) {
-            Style::default()
-                .bg(Color::Blue)
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD)
+            selected_style()
         } else {
-            Style::default().fg(Color::White)
+            default_text_style()
         };
         let export_text = if matches!(self.action, ErrorDialogAction::Export) {
             " [ Exportar ] "
@@ -138,12 +136,9 @@ impl Widget for &ErrorDialogState {
 
         // Back button
         let back_style = if matches!(self.action, ErrorDialogAction::Back) {
-            Style::default()
-                .bg(Color::Blue)
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD)
+            selected_style()
         } else {
-            Style::default().fg(Color::White)
+            default_text_style()
         };
         let back_text = if matches!(self.action, ErrorDialogAction::Back) {
             " [ Voltar ] "
@@ -160,5 +155,55 @@ impl Widget for &ErrorDialogState {
             .style(back_style)
             .alignment(Alignment::Center)
             .render(back_area, buf);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    fn render_buffer(state: &ErrorDialogState, area: Rect) -> ratatui::buffer::Buffer {
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                (&state.clone()).render(area, f.buffer_mut());
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn cell_symbols(buffer: &ratatui::buffer::Buffer) -> String {
+        buffer.content().iter().map(|c| c.symbol()).collect()
+    }
+
+    #[test]
+    fn error_dialog_renderiza_mensagem_e_botoes() {
+        let state = ErrorDialogState::new("Falha ao montar", "sessao-1");
+        let area = Rect::new(0, 0, 40, 10);
+        let buffer = render_buffer(&state, area);
+        let content = cell_symbols(&buffer);
+        assert!(content.contains("Falha ao montar"));
+        assert!(content.contains("Exportar"));
+        assert!(content.contains("Voltar"));
+    }
+
+    #[test]
+    fn error_dialog_botao_focado_tem_fundo_azul() {
+        let mut foco_export = ErrorDialogState::new("Falha ao montar", "sessao-1");
+        foco_export.action = ErrorDialogAction::Export;
+        let foco_voltar = ErrorDialogState::new("Falha ao montar", "sessao-1");
+        for state in [&foco_export, &foco_voltar] {
+            let area = Rect::new(0, 0, 40, 10);
+            let buffer = render_buffer(state, area);
+            assert!(
+                buffer
+                    .content()
+                    .iter()
+                    .any(|c| c.style().bg == Some(Color::Blue)),
+                "botao focado deve ter fundo azul (estilo compartilhado)"
+            );
+        }
     }
 }

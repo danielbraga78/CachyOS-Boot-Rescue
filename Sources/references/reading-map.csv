@@ -11,4 +11,5 @@ External process implementation,"rust-command;rust-output",Argument safety and e
 Shell maintenance,"shellcheck;shellcheck-sc2086",Expansion safety and static analysis,Lint does not prove an operation is non-destructive
 Rust test strategy,"cargo-test",Unit, integration and documentation tests,Use fixtures/mocks/VMs; never test against real storage
 Limine behavior and configuration,"arch-limine;limine-upstream;limine-config;limine-usage;limine-faq",UEFI/BIOS modes, config search order, entries and integrity,Do not infer active loader from files or installer defaults
+TUI reference (layout, theming, widgets, event loop),"yazi-tui-reference",Adaptive Rust TUI built with ratatui + crossterm,File-manager domain only; do not copy boot/storage/EFI/chroot behavior
 CachyOS default and integration,"cachyos-installation;cachyos-calamares-bootloader-choice;cachyos-calamares-bootloader-config;cachyos-calamares-partition-config;cachyos-calamares-bootloader-module;cachyos-calamares-package-selection;cachyos-limine-pkgbuild",Installer default and distribution-specific kernel/snapshot handling,Default is installer evidence only; inspect the installed target and firmware

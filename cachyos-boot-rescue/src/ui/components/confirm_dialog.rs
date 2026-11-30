@@ -1,7 +1,7 @@
+use crate::ui::theme::{default_text_style, dialog_block_style, selected_style};
 use ratatui::{
     buffer::Buffer,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
     widgets::{Block, Borders, Clear, Paragraph, Widget},
 };
 
@@ -88,7 +88,7 @@ impl Widget for &ConfirmDialogState {
         let block = Block::default()
             .borders(Borders::ALL)
             .title(" Confirmação ")
-            .style(Style::default().bg(Color::DarkGray));
+            .style(dialog_block_style());
         block.render(dialog_area, buf);
 
         // Message
@@ -100,7 +100,7 @@ impl Widget for &ConfirmDialogState {
         };
 
         let message = Paragraph::new(self.message.clone())
-            .style(Style::default().fg(Color::White))
+            .style(default_text_style())
             .alignment(Alignment::Center)
             .wrap(ratatui::widgets::Wrap { trim: true });
         message.render(message_area, buf);
@@ -113,12 +113,9 @@ impl Widget for &ConfirmDialogState {
 
         // "No" button (default focus)
         let no_style = if !self.focus_yes {
-            Style::default()
-                .bg(Color::Blue)
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD)
+            selected_style()
         } else {
-            Style::default().fg(Color::White)
+            default_text_style()
         };
         let no_text = if !self.focus_yes {
             " [ Não ] "
@@ -138,12 +135,9 @@ impl Widget for &ConfirmDialogState {
 
         // "Yes" button
         let yes_style = if self.focus_yes {
-            Style::default()
-                .bg(Color::Blue)
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD)
+            selected_style()
         } else {
-            Style::default().fg(Color::White)
+            default_text_style()
         };
         let yes_text = if self.focus_yes {
             " [ Sim ] "
@@ -160,5 +154,56 @@ impl Widget for &ConfirmDialogState {
             .style(yes_style)
             .alignment(Alignment::Center)
             .render(yes_area, buf);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::style::Color;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    fn render_buffer(state: &ConfirmDialogState, area: Rect) -> ratatui::buffer::Buffer {
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                (&state.clone()).render(area, f.buffer_mut());
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn cell_symbols(buffer: &ratatui::buffer::Buffer) -> String {
+        buffer.content().iter().map(|c| c.symbol()).collect()
+    }
+
+    #[test]
+    fn confirm_dialog_renderiza_mensagem_e_botoes() {
+        let state = ConfirmDialogState::new("Tem certeza?");
+        let area = Rect::new(0, 0, 40, 10);
+        let buffer = render_buffer(&state, area);
+        let content = cell_symbols(&buffer);
+        assert!(content.contains("Tem certeza?"));
+        assert!(content.contains("Não"));
+        assert!(content.contains("Sim"));
+    }
+
+    #[test]
+    fn confirm_dialog_botao_focado_tem_fundo_azul() {
+        let mut focado_no_sim = ConfirmDialogState::new("Tem certeza?");
+        focado_no_sim.focus_yes = true;
+        let focado_no_nao = ConfirmDialogState::new("Tem certeza?");
+        for state in [&focado_no_sim, &focado_no_nao] {
+            let area = Rect::new(0, 0, 40, 10);
+            let buffer = render_buffer(state, area);
+            assert!(
+                buffer
+                    .content()
+                    .iter()
+                    .any(|c| c.style().bg == Some(Color::Blue)),
+                "botao focado deve ter fundo azul (estilo compartilhado)"
+            );
+        }
     }
 }

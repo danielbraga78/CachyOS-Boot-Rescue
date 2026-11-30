@@ -1,7 +1,8 @@
+use crate::ui::theme::selected_style;
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::Style,
     text::{Line, Span},
     widgets::{Block, Borders, List, ListItem, ListState, StatefulWidget},
 };
@@ -98,10 +99,7 @@ impl StatefulWidget for ListView {
             .enumerate()
             .map(|(i, item)| {
                 let style = if state.selected == Some(i) {
-                    Style::default()
-                        .bg(Color::Blue)
-                        .fg(Color::White)
-                        .add_modifier(Modifier::BOLD)
+                    selected_style()
                 } else {
                     Style::default()
                 };
@@ -121,5 +119,58 @@ impl StatefulWidget for ListView {
             buf,
             &mut ListState::default().with_selected(state.selected),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    fn render_buffer(state: &mut ListViewState, area: Rect) -> ratatui::buffer::Buffer {
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                ListView::new().render(area, f.buffer_mut(), state);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    #[test]
+    fn list_item_selecionado_tem_estilo_de_foco() {
+        let mut state = ListViewState::new(vec!["um".into(), "dois".into(), "tres".into()]);
+        state.select(1);
+        let area = Rect::new(0, 0, 20, 10);
+        let buffer = render_buffer(&mut state, area);
+
+        // "dois" esta na segunda linha (indice 1), primeira coluna.
+        // Buffer::content() e um slice achatado: indice = y * largura + x.
+        let largura = area.width as usize;
+        let idx = largura;
+        let estilo = buffer.content()[idx].style();
+        let esperado = selected_style();
+        assert_eq!(buffer.content()[idx].symbol(), "d");
+        assert_eq!(estilo.bg, esperado.bg);
+        assert_eq!(estilo.fg, esperado.fg);
+        assert!(estilo.add_modifier.contains(esperado.add_modifier));
+    }
+
+    #[test]
+    fn list_item_nao_selecionado_nao_tem_estilo_de_foco() {
+        let mut state = ListViewState::new(vec!["um".into(), "dois".into(), "tres".into()]);
+        state.select(1);
+        let area = Rect::new(0, 0, 20, 10);
+        let buffer = render_buffer(&mut state, area);
+
+        // "um" na primeira linha nao esta selecionado: estilo padrao (sem cor
+        // de fundo).
+        let idx = 0;
+        let estilo = buffer.content()[idx].style();
+        let esperado = selected_style();
+        assert_eq!(buffer.content()[idx].symbol(), "u");
+        // Nao compartilha o fundo de selecao (o item nao esta destacado).
+        assert_ne!(estilo.bg, esperado.bg);
     }
 }

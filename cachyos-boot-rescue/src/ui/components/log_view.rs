@@ -1,3 +1,4 @@
+use crate::ui::theme::selected_style;
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
@@ -126,10 +127,7 @@ impl StatefulWidget for LogView {
                 ]);
 
                 let style = if state.selected == Some(i) {
-                    Style::default()
-                        .bg(Color::Blue)
-                        .fg(Color::White)
-                        .add_modifier(ratatui::style::Modifier::BOLD)
+                    selected_style()
                 } else {
                     Style::default()
                 };
@@ -168,5 +166,104 @@ impl StatefulWidget for LogView {
                     .alignment(ratatui::layout::Alignment::Center);
             hint.render(hint_area, buf);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    fn render_buffer(state: &mut LogViewState, area: Rect) -> ratatui::buffer::Buffer {
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                LogView.render(area, f.buffer_mut(), state);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn cell_symbols(buffer: &ratatui::buffer::Buffer) -> String {
+        buffer.content().iter().map(|c| c.symbol()).collect()
+    }
+
+    fn entry(ts: &str, level: &str, comp: &str, msg: &str) -> LogEntry {
+        LogEntry {
+            timestamp: ts.into(),
+            level: level.into(),
+            component: comp.into(),
+            message: msg.into(),
+        }
+    }
+
+    #[test]
+    fn log_renderiza_entradas() {
+        let mut state = LogViewState::new(vec![
+            entry("10:00", "INFO", "boot", "disco encontrado"),
+            entry("10:01", "WARN", "efi", "particao nao montada"),
+        ]);
+        let area = Rect::new(0, 0, 60, 10);
+        let buffer = render_buffer(&mut state, area);
+        let content = cell_symbols(&buffer);
+        assert!(content.contains("disco encontrado"));
+        assert!(content.contains("particao nao montada"));
+        assert!(content.contains("10:00"));
+        assert!(content.contains("boot"));
+    }
+
+    #[test]
+    fn log_niveis_tem_cores_distintas() {
+        use std::collections::HashSet;
+        let mut state = LogViewState::new(vec![
+            entry("10:00", "ERROR", "boot", "falha"),
+            entry("10:01", "WARN", "boot", "atencao"),
+            entry("10:02", "INFO", "boot", "ok"),
+        ]);
+        let area = Rect::new(0, 0, 60, 10);
+        let buffer = render_buffer(&mut state, area);
+        let cores: HashSet<Option<Color>> = buffer.content().iter().map(|c| c.style().fg).collect();
+        assert!(cores.contains(&Some(Color::Red)), "ERROR deve ser vermelho");
+        assert!(
+            cores.contains(&Some(Color::Yellow)),
+            "WARN deve ser amarelo"
+        );
+        assert!(cores.contains(&Some(Color::Green)), "INFO deve ser verde");
+    }
+
+    #[test]
+    fn log_entrada_selecionada_tem_fundo_azul() {
+        let mut state = LogViewState::new(vec![
+            entry("10:00", "INFO", "boot", "um"),
+            entry("10:01", "INFO", "boot", "dois"),
+        ]);
+        state.selected = Some(1);
+        let area = Rect::new(0, 0, 60, 10);
+        let buffer = render_buffer(&mut state, area);
+        assert!(
+            buffer
+                .content()
+                .iter()
+                .any(|c| c.style().bg == Some(Color::Blue)),
+            "entrada selecionada deve ter fundo azul (estilo compartilhado)"
+        );
+    }
+
+    #[test]
+    fn log_sem_selecao_nao_tem_fundo_azul() {
+        let mut state = LogViewState::new(vec![
+            entry("10:00", "INFO", "boot", "um"),
+            entry("10:01", "INFO", "boot", "dois"),
+        ]);
+        let area = Rect::new(0, 0, 60, 10);
+        let buffer = render_buffer(&mut state, area);
+        assert!(
+            !buffer
+                .content()
+                .iter()
+                .any(|c| c.style().bg == Some(Color::Blue)),
+            "sem selecao nenhuma entrada deve ter fundo azul"
+        );
     }
 }

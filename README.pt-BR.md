@@ -8,7 +8,7 @@
 
 O projeto reúne descoberta do sistema, evidências de boot, interface de terminal e planos de recuperação revisáveis. Está em estágio **experimental**: os testes automatizados usam fixtures e diretórios temporários, mas reparos de boot ainda não foram validados em VM UEFI descartável nem em hardware real.
 
-[English](README.md) · [Status atual](Docs/ai/CURRENT_STATUS.md) · [Matriz de compatibilidade](Docs/testing/HARDWARE_MATRIX.md) · [Roadmap](Docs/planning/CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS.md)
+[English](README.md) · [Status atual](Docs/ai/CURRENT_STATUS.md) · [Matriz de compatibilidade](Docs/testing/HARDWARE_MATRIX.md)
 
 ## O que oferece
 
@@ -22,12 +22,14 @@ O programa não garante que uma instalação possa ser reparada nem que uma oper
 
 ## Estado do projeto
 
-As Fases 1–9 estão registradas como concluídas; empacotamento e releases ainda estão planejados. Isso não significa que todos os layouts e reparos foram validados:
+As dez fases do desenvolvimento inicial estão concluídas; o foco agora é
+debug e refinamento. A versão mais recente é uma pré-release de teste, não
+uma release estável. Isso não significa que todos os layouts e reparos foram validados:
 
 - Execução de reparos GRUB/Limine e boot real **não foram testados** em VM UEFI descartável nem em hardware físico.
 - Testes de imagens de filesystem com loop devices e mounts privilegiados **não foram executados**.
 - Algumas combinações de planos de reparo ainda têm limitações; consulte o [status atual](Docs/ai/CURRENT_STATUS.md) e a [matriz de compatibilidade](Docs/testing/HARDWARE_MATRIX.md).
-- Ainda não há pacote instalável ou release publicada. Não use o projeto como único recurso de recuperação de sistemas importantes.
+- A pré-release [`v0.1.0-test.5`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.5) inclui o pacote Arch `0.1.0-6`. Não use o projeto como único recurso de recuperação de sistemas importantes.
 
 ## Compilar e consultar
 
@@ -46,7 +48,7 @@ Para executar os testes, permaneça na raiz do crate:
 cargo test --all-targets
 ```
 
-Verificações adicionais de desenvolvimento estão em [`AGENTS.md`](AGENTS.md). Ainda não há pacote de instalação ou release estável.
+Verificações adicionais de desenvolvimento estão em [`AGENTS.md`](AGENTS.md). O pacote atual é uma pré-release de teste; ainda não há release estável.
 
 ## Segurança em primeiro lugar
 
@@ -66,7 +68,7 @@ Consulte o [modelo de privilégios](Docs/architecture/PRIVILEGE_MODEL.md), a [po
 - [Matriz de hardware e compatibilidade](Docs/testing/HARDWARE_MATRIX.md)
 - [Estratégia de testes](Docs/testing/TEST_STRATEGY.md)
 - [Índice da documentação](Docs/README.md)
-- [Roadmap e critérios das fases](Docs/planning/CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS.md)
+- [Debug, refinamento e testes](Docs/testing/TEST_STRATEGY.md)
 
 ## Contribuições
 

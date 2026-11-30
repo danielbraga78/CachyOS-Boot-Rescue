@@ -1,3 +1,4 @@
+use crate::ui::theme::selected_style;
 use ratatui::{
     buffer::Buffer,
     layout::{Constraint, Rect},
@@ -108,10 +109,7 @@ impl StatefulWidget for TableView {
             .map(|(i, row)| {
                 let cells: Vec<Span> = row.iter().map(|c| Span::raw(c.clone())).collect();
                 let style = if state.selected == Some(i) {
-                    Style::default()
-                        .bg(Color::Blue)
-                        .fg(Color::White)
-                        .add_modifier(Modifier::BOLD)
+                    selected_style()
                 } else {
                     Style::default()
                 };
@@ -135,6 +133,64 @@ impl StatefulWidget for TableView {
             area,
             buf,
             &mut TableState::default().with_selected(state.selected),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    fn render_buffer(state: &mut TableViewState, area: Rect) -> ratatui::buffer::Buffer {
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                TableView::new().render(area, f.buffer_mut(), state);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn cell_symbols(buffer: &ratatui::buffer::Buffer) -> String {
+        buffer.content().iter().map(|c| c.symbol()).collect()
+    }
+
+    #[test]
+    fn table_renderiza_cabecalho_e_linhas() {
+        let mut state = TableViewState::new(
+            vec!["Nome".into(), "Tipo".into()],
+            vec![
+                vec!["/dev/sda".into(), "disk".into()],
+                vec!["/dev/sda1".into(), "part".into()],
+            ],
+        );
+        state.select(0);
+        let area = Rect::new(0, 0, 40, 10);
+        let buffer = render_buffer(&mut state, area);
+        let content = cell_symbols(&buffer);
+        assert!(content.contains("Nome"));
+        assert!(content.contains("Tipo"));
+        assert!(content.contains("/dev/sda"));
+        assert!(content.contains("disk"));
+    }
+
+    #[test]
+    fn table_linha_selecionada_tem_fundo_azul() {
+        let mut state = TableViewState::new(
+            vec!["Nome".into()],
+            vec![vec!["um".into()], vec!["dois".into()]],
+        );
+        state.select(1);
+        let area = Rect::new(0, 0, 40, 10);
+        let buffer = render_buffer(&mut state, area);
+        assert!(
+            buffer
+                .content()
+                .iter()
+                .any(|c| c.style().bg == Some(Color::Blue)),
+            "linha selecionada deve ter fundo azul (estilo compartilhado)"
         );
     }
 }

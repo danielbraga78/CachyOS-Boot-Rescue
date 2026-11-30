@@ -2,7 +2,9 @@
 
 pub mod components;
 pub mod layout;
+pub mod overlay;
 pub mod screens;
+pub mod theme;
 
 pub use components::*;
 pub use components::{

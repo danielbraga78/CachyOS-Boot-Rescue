@@ -65,4 +65,11 @@ pub enum AppCommand {
     },
     /// Retorna da seleção/resultado de reparo ao diagnóstico sem mutação.
     BackToDiagnostic,
+    /// Abre um overlay de confirmação modal. O comando anexado é executado
+    /// quando o usuário confirma; pressionar Esc cancela sem executar nada.
+    OpenConfirmOverlay {
+        title: String,
+        message: String,
+        confirm_command: Box<AppCommand>,
+    },
 }

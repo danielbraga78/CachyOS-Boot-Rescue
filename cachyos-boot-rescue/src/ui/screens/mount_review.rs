@@ -13,10 +13,13 @@ use crate::ui::list_view::{ListView, ListViewState};
 use crate::ui::screens::Screen;
 
 /// Mount review screen - shows the mount plan before execution.
+///
+/// A confirmação da montagem é feita por um overlay modal (veja
+/// `app::ui_state::Overlay`) que bloqueia input da tela inferior até que o
+/// usuário confirme ou cancele.
 #[derive(Debug, Default)]
 pub struct MountReviewScreen {
     list_state: ListViewState,
-    confirmed: bool,
 }
 
 impl MountReviewScreen {
@@ -29,11 +32,7 @@ impl Screen for MountReviewScreen {
     fn render(&mut self, area: Rect, f: &mut Frame, app: &AppModel) {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(3),
-                Constraint::Min(10),
-                Constraint::Length(3),
-            ])
+            .constraints([Constraint::Length(3), Constraint::Min(10)])
             .split(area);
 
         // Title
@@ -124,35 +123,21 @@ impl Screen for MountReviewScreen {
 
         let list_view = ListView::new().title("Plano de Montagem").borders(true);
         list_view.render(chunks[1], f.buffer_mut(), &mut self.list_state);
-
-        // Confirmation prompt
-        let confirm_text = if self.confirmed {
-            "Digite 'sim' para confirmar a montagem"
-        } else {
-            "Pressione 'y' para confirmar montagem, 'r' para refazer descoberta, Esc para voltar"
-        };
-
-        let confirm = Paragraph::new(confirm_text)
-            .style(
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD),
-            )
-            .alignment(Alignment::Center)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .title(" Confirmação "),
-            );
-        confirm.render(chunks[2], f.buffer_mut());
     }
 
-    fn handle_input(&mut self, key: KeyEvent, _app: &AppModel) -> Option<AppCommand> {
+    fn handle_input(&mut self, key: KeyEvent, app: &AppModel) -> Option<AppCommand> {
         match key.code {
             KeyCode::Char('y') => {
-                self.confirmed = true;
-                Some(AppCommand::ExecuteMount {
-                    plan: _app.shared.mount_plan.as_ref()?.clone(),
+                // Abre overlay de confirmação. O comando ExecuteMount só será
+                // executado se o usuário confirmar no overlay.
+                let plan = app.shared.mount_plan.as_ref()?.clone();
+                Some(AppCommand::OpenConfirmOverlay {
+                    title: "Confirmar montagem".to_string(),
+                    message: format!(
+                        "Montar {} dispositivo(s)?\nEsta operação altera o sistema de arquivos.",
+                        plan.entries.len()
+                    ),
+                    confirm_command: Box::new(AppCommand::ExecuteMount { plan }),
                 })
             }
             KeyCode::Char('r') => Some(AppCommand::RunDiscovery),
@@ -219,5 +204,41 @@ mod tests {
             .handle_input(KeyEvent::from(KeyCode::Esc), &app)
             .unwrap();
         assert!(matches!(command, AppCommand::BackToWelcome));
+    }
+
+    #[test]
+    fn test_mount_review_y_opens_confirm_overlay() {
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        app.shared.mount_plan = Some(crate::storage::MountPlan::new());
+        let mut screen = MountReviewScreen::new();
+
+        let command = screen
+            .handle_input(KeyEvent::from(KeyCode::Char('y')), &app)
+            .unwrap();
+        assert!(matches!(
+            command,
+            AppCommand::OpenConfirmOverlay {
+                title,
+                message: _,
+                confirm_command
+            } if title == "Confirmar montagem" && matches!(
+                confirm_command.as_ref(),
+                AppCommand::ExecuteMount { .. }
+            )
+        ));
+    }
+
+    #[test]
+    fn test_mount_review_y_without_plan_returns_none() {
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        let mut screen = MountReviewScreen::new();
+
+        assert!(
+            screen
+                .handle_input(KeyEvent::from(KeyCode::Char('y')), &app)
+                .is_none()
+        );
     }
 }

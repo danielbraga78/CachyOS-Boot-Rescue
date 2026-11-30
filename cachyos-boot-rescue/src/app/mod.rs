@@ -9,6 +9,7 @@ pub mod events;
 pub mod model;
 pub mod reducer;
 pub mod state;
+pub mod ui_state;
 
 use std::io::IsTerminal;
 

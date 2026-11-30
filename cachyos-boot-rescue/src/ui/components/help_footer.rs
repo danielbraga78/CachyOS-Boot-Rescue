@@ -1,3 +1,4 @@
+use crate::ui::theme::dialog_block_style;
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
@@ -70,7 +71,7 @@ impl Widget for HelpFooter {
         );
 
         let mut paragraph = Paragraph::new(line)
-            .style(Style::default().bg(Color::DarkGray))
+            .style(dialog_block_style())
             .alignment(ratatui::layout::Alignment::Left);
 
         if self.show_borders {

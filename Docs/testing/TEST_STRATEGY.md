@@ -9,10 +9,10 @@ Esta documento define a estratégia de testes em camadas para validar o CachyOS 
 ### Camada 1 — Unitário (Já implementada)
 - **Escopo**: Funções puras, parsing, validação, serialização
 - **Ferramentas**: `cargo test`, fixtures JSON em `tests/fixtures/`
-- **Cobertura**: `lsblk`/`blkid` parsing, descoberta ESP, detecção Linux, validação fstab, kernels/initramfs, diagnóstico GRUB/Limine, sanitização
-- **Execução**: `cargo test --lib` (252 testes unitários)
+- **Cobertura**: parsing `lsblk`/`blkid`, descoberta, validação de mounts, diagnóstico, planejadores de reparo, sanitização e reducer/UI
+- **Execução**: `cargo test --lib`
 
-### Camada 2 — Integração com Mocks (Parcial → Expandir)
+### Camada 2 — Integração com Mocks
 - **Escopo**: Fluxos completos discovery → mount → chroot → diagnóstico → plano de reparo
 - **Ferramentas**: `tempfile::tempdir()`, injeção de dependências para comandos externos
 - **Cenários**:
@@ -49,7 +49,7 @@ Esta documento define a estratégia de testes em camadas para validar o CachyOS 
 2. **Isolamento**: Cada teste cria seu próprio `tempdir`; nenhum estado compartilhado
 3. **Determinismo**: Timeouts, limites de saída, seeds fixas para UUIDs
 4. **Sem side effects**: Testes não modificam `/boot`, `/etc`, ESP, NVRAM, discos do host
-5. **Rastreabilidade**: Cada teste mapeia para critério de aceitação da fase correspondente
+5. **Rastreabilidade**: Cada correção deve ter reprodução ou teste focado e resultado verificável.
 
 ## Como Executar
 
@@ -76,19 +76,13 @@ cargo test --test failure_injection_tests
 # Nenhuma VM/QEMU/OVMF foi criada ou testada. Cenários de VM são `untested`.
 ```
 
-## Cobertura por Fase
+## Verificações atuais
 
-| Fase | Camada 1 | Camada 2 | Camada 3 | Camada 4 |
-|------|----------|----------|----------|----------|
-| 1 Fundação | ✅ | ✅ | N/A | N/A |
-| 2 Logging | ✅ | ✅ | N/A | N/A |
-| 3 Descoberta | ✅ | ✅ | N/A | N/A |
-| 4 Storage/Chroot | ✅ | ✅ | Parcial | N/A |
-| 5 TUI | ✅ | ✅ | N/A | N/A |
-| 6 Diagnóstico | ✅ | ✅ | N/A | N/A |
-| 7 Backup/Transação | ✅ | ✅ | Parcial | N/A |
-| 8 Reparadores | ✅ | ✅ | Parcial | **untested** |
-| 9 Integração | ✅ | ✅ | Planejado | **untested** |
+O CI executa `cargo fmt --check`, Clippy, `cargo test --all-targets` e
+`cargo build --locked`; o job MSRV também valida build e testes com Rust
+1.99.0. Consulte [`../ai/CURRENT_STATUS.md`](../ai/CURRENT_STATUS.md) para a
+execução mais recente e [`HARDWARE_MATRIX.md`](HARDWARE_MATRIX.md) para
+cenários sem evidência.
 
 ## Adicionando Novos Testes
 

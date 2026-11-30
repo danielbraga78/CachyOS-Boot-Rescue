@@ -281,6 +281,15 @@
       "format": "tool documentation",
       "relevance": "Word splitting and globbing risks in unquoted expansions",
       "local_note": "development/SHELL_SAFETY.md"
+    },
+    {
+      "id": "yazi-tui-reference",
+      "category": "development",
+      "title": "yazi — terminal file manager (TUI reference only)",
+      "url": "https://github.com/sxyazi/yazi",
+      "format": "cloned upstream repository",
+      "relevance": "Reference implementation of a Rust TUI built with ratatui + crossterm (adaptive layout, theming, widgets, event loop). Domain (file manager) differs from CachyOS Boot Rescue; do not copy boot/storage/EFI/chroot behavior.",
+      "local_note": "references/tui/README.md"
     }
   ]
 }

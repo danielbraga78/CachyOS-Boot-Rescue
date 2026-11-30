@@ -13,12 +13,15 @@ use ratatui::{Terminal, backend::CrosstermBackend};
 use tracing::error;
 
 use crate::{
-    app::{AppCommand, AppModel, AppState, MountStage, OpId, OpKind, OperationState, reduce},
-    runtime::{
-        COMMAND_CHANNEL_BUFFER, CommandSender, EVENT_CHANNEL_BUFFER, EventReceiver, TaskManager,
-        command_channel, event_channel,
+    app::{
+        AppCommand, AppEvent, AppModel, AppState, MountStage, OpId, OpKind, OperationState, reduce,
+        ui_state::{Overlay, OverlayAction, UiState},
     },
-    ui::{draw_main_layout, screens::screen_for_state},
+    runtime::{
+        COMMAND_CHANNEL_BUFFER, CommandSender, EVENT_CHANNEL_BUFFER, EventReceiver, EventSender,
+        TaskManager, command_channel, event_channel,
+    },
+    ui::{draw_main_layout, overlay, screens::screen_for_state},
 };
 
 /// Guarda RAII que restaura o terminal ao ser dropado.
@@ -64,13 +67,17 @@ impl Drop for TerminalGuard {
 /// Aplicação principal da TUI.
 pub struct App {
     model: AppModel,
+    ui_state: UiState,
     command_tx: CommandSender,
+    #[allow(dead_code)] // Usado em testes para injeção de eventos de runtime.
+    event_tx: EventSender,
     event_rx: EventReceiver,
     current_screen: Box<dyn crate::ui::screens::Screen>,
     terminal: Terminal<CrosstermBackend<Stdout>>,
     task_manager: Option<TaskManager>,
     should_quit: bool,
     last_tick: Instant,
+    needs_redraw: bool,
 }
 
 impl App {
@@ -80,6 +87,9 @@ impl App {
         let current_screen = screen_for_state(&model.state);
         let (command_tx, command_rx) = command_channel(COMMAND_CHANNEL_BUFFER);
         let (event_tx, event_rx) = event_channel(EVENT_CHANNEL_BUFFER);
+        // Clona o sender: uma cópia vai para o TaskManager, outra fica no App
+        // para permitir injeção de eventos em testes.
+        let event_tx_for_app = event_tx.clone();
         let task_manager = Some(TaskManager::new(command_rx, event_tx));
 
         let backend = CrosstermBackend::new(io::stdout());
@@ -88,13 +98,16 @@ impl App {
 
         Ok(Self {
             model,
+            ui_state: UiState::default(),
             command_tx,
+            event_tx: event_tx_for_app,
             event_rx,
             current_screen,
             terminal,
             task_manager,
             should_quit: false,
             last_tick: Instant::now(),
+            needs_redraw: true,
         })
     }
 
@@ -147,7 +160,8 @@ impl App {
     /// Loop principal da aplicação. Executado depois do terminal estar configurado.
     async fn run_loop(&mut self) -> crate::error::Result<()> {
         while !self.should_quit {
-            self.draw()?;
+            draw_if_needed(self.needs_redraw, || self.draw())?;
+            self.needs_redraw = false;
             self.handle_input_events().await?;
             self.handle_runtime_events().await?;
 
@@ -157,6 +171,9 @@ impl App {
                     .await
                     .map_err(|error| crate::error::Error::internal(error.to_string()))?;
                 self.last_tick = Instant::now();
+                if redraw_on_tick(&self.model.state) {
+                    self.needs_redraw = true;
+                }
             }
         }
         Ok(())
@@ -164,7 +181,13 @@ impl App {
 
     fn draw(&mut self) -> crate::error::Result<()> {
         self.terminal
-            .draw(|frame| draw_main_layout(frame, &self.model, self.current_screen.as_mut()))
+            .draw(|frame| {
+                draw_main_layout(frame, &self.model, self.current_screen.as_mut());
+                // Overlay é renderizado por cima da tela inferior quando ativo.
+                if let Some(overlay) = &self.ui_state.overlay {
+                    overlay::render_overlay(frame, frame.area(), overlay);
+                }
+            })
             .map_err(|error| crate::error::Error::internal(error.to_string()))?;
         Ok(())
     }
@@ -178,7 +201,14 @@ impl App {
 
         match event::read().map_err(|error| crate::error::Error::internal(error.to_string()))? {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
-                if let Some(command) = self.current_screen.handle_input(key, &self.model) {
+                // Quando um overlay está ativo, apenas ele recebe input.
+                if self.ui_state.overlay.is_some() {
+                    if let Some(action) =
+                        overlay::overlay_handle_input(key, self.ui_state.overlay.as_mut().unwrap())
+                    {
+                        self.handle_overlay_action(action).await?;
+                    }
+                } else if let Some(command) = self.current_screen.handle_input(key, &self.model) {
                     self.apply_command(command.clone()).await?;
                     if self.should_quit {
                         return Ok(());
@@ -188,12 +218,14 @@ impl App {
                         .await
                         .map_err(|error| crate::error::Error::internal(error.to_string()))?;
                 }
+                self.needs_redraw = true;
             }
             Event::Resize(_, _) => {
                 self.command_tx
                     .send(AppCommand::TerminalResize)
                     .await
                     .map_err(|error| crate::error::Error::internal(error.to_string()))?;
+                self.needs_redraw = true;
             }
             _ => {}
         }
@@ -202,7 +234,11 @@ impl App {
     }
 
     async fn handle_runtime_events(&mut self) -> crate::error::Result<()> {
+        let mut rendered_data_changed = false;
         while let Ok(event) = self.event_rx.try_recv() {
+            if !matches!(&event, AppEvent::Tick | AppEvent::TerminalResize) {
+                rendered_data_changed = true;
+            }
             let previous_state = self.model.state.clone();
             let next_model = std::mem::take(&mut self.model);
             let (new_model, commands) = reduce(next_model, event);
@@ -221,7 +257,35 @@ impl App {
                     .map_err(|error| crate::error::Error::internal(error.to_string()))?;
             }
         }
+        if rendered_data_changed {
+            self.needs_redraw = true;
+        }
 
+        Ok(())
+    }
+
+    async fn handle_overlay_action(&mut self, action: OverlayAction) -> crate::error::Result<()> {
+        match action {
+            OverlayAction::Confirm => {
+                let confirm_command = self
+                    .ui_state
+                    .overlay
+                    .as_mut()
+                    .and_then(|overlay| overlay.confirm_command().cloned());
+                self.ui_state.overlay = None;
+                if let Some(command) = confirm_command {
+                    self.apply_command(command.clone()).await?;
+                    self.command_tx
+                        .send(command)
+                        .await
+                        .map_err(|error| crate::error::Error::internal(error.to_string()))?;
+                }
+            }
+            OverlayAction::Cancel => {
+                self.ui_state.overlay = None;
+            }
+        }
+        self.needs_redraw = true;
         Ok(())
     }
 
@@ -336,6 +400,18 @@ impl App {
                 self.model.operation = OperationState::Idle;
                 self.current_screen = screen_for_state(&self.model.state);
             }
+            AppCommand::OpenConfirmOverlay {
+                title,
+                message,
+                confirm_command,
+            } => {
+                self.ui_state.overlay = Some(Overlay::Confirmation {
+                    title: title.clone(),
+                    message: message.clone(),
+                    focused_yes: false,
+                    confirm_command: confirm_command.as_ref().clone(),
+                });
+            }
             _ => {}
         }
 
@@ -351,6 +427,20 @@ fn refresh_screen_for_state_change(
     if previous_state != next_state {
         *current_screen = screen_for_state(next_state);
     }
+}
+
+fn redraw_on_tick(state: &AppState) -> bool {
+    matches!(state, AppState::Discovery)
+}
+
+fn draw_if_needed(
+    needs_redraw: bool,
+    draw: impl FnOnce() -> crate::error::Result<()>,
+) -> crate::error::Result<()> {
+    if needs_redraw {
+        draw()?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -490,5 +580,179 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let result = rt.block_on(App::run());
         assert!(result.is_err(), "run() deve falhar sem terminal real");
+    }
+
+    #[test]
+    fn test_needs_redraw_starts_true() {
+        // A primeira iteração do loop deve sempre desenhar.
+        let app = App::new().expect("App deve ser criado sem terminal interativo");
+        assert!(app.needs_redraw, "needs_redraw deve começar como true");
+    }
+
+    #[test]
+    fn test_needs_redraw_can_be_cleared() {
+        // Após desenhar, o loop limpa needs_redraw; nada deve redesenhar até
+        // um novo evento definir true novamente.
+        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        app.needs_redraw = false;
+        assert!(!app.needs_redraw);
+    }
+
+    #[test]
+    fn test_overlay_action_cancel_marks_needs_redraw() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        app.needs_redraw = false;
+        app.ui_state.overlay = Some(Overlay::confirmation(
+            "título",
+            "mensagem?",
+            AppCommand::Quit,
+        ));
+        rt.block_on(app.handle_overlay_action(OverlayAction::Cancel))
+            .unwrap();
+        assert!(
+            app.needs_redraw,
+            "overlay Cancel deve marcar needs_redraw para redesenhar sem overlay"
+        );
+    }
+
+    #[test]
+    fn test_overlay_action_confirm_marks_needs_redraw() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        app.needs_redraw = false;
+        app.ui_state.overlay = Some(Overlay::confirmation(
+            "título",
+            "mensagem?",
+            AppCommand::Quit,
+        ));
+        rt.block_on(app.handle_overlay_action(OverlayAction::Confirm))
+            .unwrap();
+        assert!(
+            app.needs_redraw,
+            "overlay Confirm deve marcar needs_redraw após executar o comando"
+        );
+    }
+
+    #[test]
+    fn test_tick_nao_marca_needs_redraw_em_tela_estatica() {
+        // Um Tick periódico é um no-op no reducer (não muda o estado).
+        // Processá-lo não deve marcar needs_redraw, evitando redesenhos
+        // desnecessários de telas estáticas.
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        app.needs_redraw = false;
+
+        rt.block_on(app.event_tx.send(crate::app::AppEvent::Tick))
+            .unwrap();
+        rt.block_on(app.handle_runtime_events()).unwrap();
+
+        assert!(
+            !app.needs_redraw,
+            "Tick sem efeito no estado não deve marcar needs_redraw"
+        );
+    }
+
+    #[test]
+    fn test_tick_solicita_redraw_para_animacao_de_discovery() {
+        assert!(redraw_on_tick(&AppState::Discovery));
+        assert!(!redraw_on_tick(&AppState::Welcome));
+    }
+
+    #[test]
+    fn test_draw_if_needed_invokes_draw_only_when_requested() {
+        let mut draw_count = 0;
+        draw_if_needed(false, || {
+            draw_count += 1;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(draw_count, 0);
+
+        draw_if_needed(true, || {
+            draw_count += 1;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(draw_count, 1);
+    }
+
+    #[test]
+    fn test_evento_que_muda_estado_marca_needs_redraw() {
+        // Um evento de runtime que altera o estado do modelo deve marcar
+        // needs_redraw para que a tela seja redesenhada.
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        app.needs_redraw = false;
+
+        let erro = crate::error::Error::internal("falha simulada");
+        rt.block_on(
+            app.event_tx
+                .send(crate::app::AppEvent::DiscoveryCompleted(Err(erro))),
+        )
+        .unwrap();
+        rt.block_on(app.handle_runtime_events()).unwrap();
+
+        assert!(
+            app.needs_redraw,
+            "evento que muda o estado deve marcar needs_redraw para redesenhar"
+        );
+        assert!(
+            matches!(app.model.state, crate::app::AppState::Error { .. }),
+            "o estado deve ter mudado para Error"
+        );
+    }
+
+    #[test]
+    fn test_resultado_chroot_marca_redraw_sem_mudar_estado() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        app.model.state = AppState::ChrootActive;
+        let previous_state = app.model.state.clone();
+        app.needs_redraw = false;
+
+        rt.block_on(app.event_tx.send(AppEvent::ChrootCommandCompleted(Ok(
+            crate::app::events::ChrootCommandOutcome {
+                command: "echo pronto".to_string(),
+                exit_code: 0,
+                stdout: "pronto\n".to_string(),
+                stderr: String::new(),
+                timed_out: false,
+                truncated: false,
+            },
+        ))))
+        .unwrap();
+        rt.block_on(app.handle_runtime_events()).unwrap();
+
+        assert_eq!(app.model.state, previous_state);
+        assert_eq!(app.model.shared.chroot_history.len(), 1);
+        assert!(
+            app.needs_redraw,
+            "o resultado do chroot deve redesenhar mesmo sem transição de tela"
+        );
+    }
+
+    #[test]
+    fn test_resultado_exportacao_marca_redraw_sem_mudar_estado() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        app.model.state = AppState::LogsReport;
+        let previous_state = app.model.state.clone();
+        app.needs_redraw = false;
+
+        rt.block_on(
+            app.event_tx
+                .send(AppEvent::ReportExported(Ok(std::path::PathBuf::from(
+                    "/tmp/report.txt",
+                )))),
+        )
+        .unwrap();
+        rt.block_on(app.handle_runtime_events()).unwrap();
+
+        assert_eq!(app.model.state, previous_state);
+        assert!(
+            app.needs_redraw,
+            "o resultado da exportação deve redesenhar mesmo sem transição de tela"
+        );
     }
 }

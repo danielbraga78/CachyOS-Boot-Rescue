@@ -8,7 +8,7 @@
 
 It brings system discovery, boot diagnostics, a terminal interface, and carefully reviewed recovery plans together. The project is experimental: automated tests use fixtures and temporary directories, but boot repair has not been validated in disposable UEFI virtual machines or on real hardware.
 
-[Português (Brasil)](README.pt-BR.md) · [Current status](Docs/ai/CURRENT_STATUS.md) · [Compatibility matrix](Docs/testing/HARDWARE_MATRIX.md) · [Roadmap](Docs/planning/CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS.md)
+[Português (Brasil)](README.pt-BR.md) · [Current status](Docs/ai/CURRENT_STATUS.md) · [Compatibility matrix](Docs/testing/HARDWARE_MATRIX.md)
 
 ## What it does
 
@@ -22,10 +22,10 @@ The tool does **not** promise that a detected setup is repairable or that a repa
 
 ## Project status
 
-The project is under active development. Phases 1–9 are recorded as complete,
-and Phase 10 packaging is in progress. This test package is intended for
-disposable VM validation; it is not a stable release. That milestone does not
-mean every boot layout or repair has been validated:
+The initial ten development phases are complete; work is now focused on
+debugging and refinement. The latest package is a test pre-release, not a
+stable release. Completion of the initial scope does not mean every boot
+layout or repair has been validated:
 
 - GRUB/Limine repair execution and actual boot have **not** been tested in a disposable UEFI VM or on physical hardware.
 - Filesystem-image tests requiring loop devices and privileged mounts have **not** been run.
@@ -59,14 +59,14 @@ not a stable release. Installing or removing the package does not modify
 disks, EFI, NVRAM, or perform boot repairs.
 
 Download the package and verify its checksums from the
-[v0.1.0-test.2 GitHub pre-release](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.2).
+[v0.1.0-test.5 GitHub pre-release](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.5).
 
 ```bash
 # Install
-sudo pacman -U cachyos-boot-rescue-0.1.0-3-x86_64.pkg.tar.zst
+sudo pacman -U cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst
 
 # Upgrade
-sudo pacman -U cachyos-boot-rescue-0.1.0-3-x86_64.pkg.tar.zst
+sudo pacman -U cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst
 
 # Remove
 sudo pacman -R cachyos-boot-rescue
@@ -106,7 +106,7 @@ See the [privilege model](Docs/architecture/PRIVILEGE_MODEL.md), [destructive-op
 | Tested and untested configurations | [`Docs/testing/HARDWARE_MATRIX.md`](Docs/testing/HARDWARE_MATRIX.md) |
 | How testing is organized | [`Docs/testing/TEST_STRATEGY.md`](Docs/testing/TEST_STRATEGY.md) |
 | User and developer documentation index | [`Docs/README.md`](Docs/README.md) |
-| Roadmap and phase acceptance criteria | [`Docs/planning/CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS.md`](Docs/planning/CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS.md) |
+| Debugging and refinement | [`Docs/ai/CURRENT_STATUS.md`](Docs/ai/CURRENT_STATUS.md), [`Docs/testing/TEST_STRATEGY.md`](Docs/testing/TEST_STRATEGY.md) |
 
 ## Contributing
 
@@ -122,7 +122,7 @@ Have a question or idea? Start a [Discussion](https://github.com/danielbraga78/C
 
 O projeto reúne descoberta do sistema, evidências de boot, interface de terminal e planos de recuperação revisáveis. Está em estágio **experimental**: os testes automatizados usam fixtures e diretórios temporários, mas reparos de boot ainda não foram validados em VM UEFI descartável nem em hardware real.
 
-[English version](#cachyos-boot-rescue) · [Status atual](Docs/ai/CURRENT_STATUS.md) · [Matriz de compatibilidade](Docs/testing/HARDWARE_MATRIX.md) · [Roadmap](Docs/planning/CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS.md)
+[English version](#cachyos-boot-rescue) · [Status atual](Docs/ai/CURRENT_STATUS.md) · [Matriz de compatibilidade](Docs/testing/HARDWARE_MATRIX.md)
 
 ## O que oferece
 
@@ -136,12 +136,14 @@ O programa não garante que uma instalação possa ser reparada nem que uma oper
 
 ## Estado do projeto
 
-As Fases 1–9 estão registradas como concluídas; empacotamento e releases ainda estão planejados. Isso não significa que todos os layouts e reparos foram validados:
+As dez fases do desenvolvimento inicial estão concluídas; o foco agora é
+debug e refinamento. A versão mais recente é uma pré-release de teste, não
+uma release estável. Isso não significa que todos os layouts e reparos foram validados:
 
 - Execução de reparos GRUB/Limine e boot real **não foram testados** em VM UEFI descartável nem em hardware físico.
 - Testes de imagens de filesystem com loop devices e mounts privilegiados **não foram executados**.
 - Algumas combinações de planos de reparo ainda têm limitações; consulte o [status atual](Docs/ai/CURRENT_STATUS.md) e a [matriz de compatibilidade](Docs/testing/HARDWARE_MATRIX.md).
-- Ainda não há pacote instalável ou release publicada. Não use o projeto como único recurso de recuperação de sistemas importantes.
+- A pré-release [`v0.1.0-test.5`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.5) inclui o pacote Arch `0.1.0-6`. Não use o projeto como único recurso de recuperação de sistemas importantes.
 
 ## Compilar e consultar
 

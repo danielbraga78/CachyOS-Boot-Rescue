@@ -119,7 +119,8 @@ impl TaskManager {
             | AppCommand::BackToDiscovery
             | AppCommand::BackToWelcome
             | AppCommand::TerminalResize
-            | AppCommand::Tick => {}
+            | AppCommand::Tick
+            | AppCommand::OpenConfirmOverlay { .. } => {}
             AppCommand::Quit => self.shutdown_all().await,
             AppCommand::RunRepair {
                 candidate_idx,

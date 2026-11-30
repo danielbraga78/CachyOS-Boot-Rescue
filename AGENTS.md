@@ -18,7 +18,7 @@ Leia `Docs/ai/START_HERE.md` e `Docs/ai/CURRENT_STATUS.md` antes de trabalhar. U
 - Inspecione o diff e preserve alterações locais não relacionadas.
 - Trabalhe no escopo solicitado; confirme o código e os testes antes de declarar algo concluído.
 - `Docs/ai/CURRENT_STATUS.md` é a fonte única do status. A documentação do projeto fica em `Docs/`; atualize o status apenas quando evidências de fase mudarem.
-- Consulte o roadmap em `Docs/planning/CACHYOS_BOOT_RESCUE_10_PHASES_PROMPTS.md`; não antecipe fases sem necessidade justificada.
+- O escopo inicial das 10 fases foi encerrado; o foco atual é debug e refinamento. Use `Docs/ai/CURRENT_STATUS.md` como fonte de status e não reabra o roadmap concluído.
 - Não crie cópias de contexto ou planos concluídos. Mantenha uma fonte canônica por assunto.
 - Não faça commits, publicação de pacotes ou releases sem solicitação.
 
