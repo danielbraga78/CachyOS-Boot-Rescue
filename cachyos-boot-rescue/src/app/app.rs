@@ -9,7 +9,10 @@ use crossterm::{
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
-use ratatui::{Terminal, backend::CrosstermBackend};
+use ratatui::{
+    Terminal,
+    backend::{Backend, CrosstermBackend},
+};
 use tracing::error;
 
 use crate::{
@@ -65,7 +68,7 @@ impl Drop for TerminalGuard {
 }
 
 /// Aplicação principal da TUI.
-pub struct App {
+pub struct App<B: Backend = CrosstermBackend<Stdout>> {
     model: AppModel,
     ui_state: UiState,
     command_tx: CommandSender,
@@ -73,42 +76,20 @@ pub struct App {
     event_tx: EventSender,
     event_rx: EventReceiver,
     current_screen: Box<dyn crate::ui::screens::Screen>,
-    terminal: Terminal<CrosstermBackend<Stdout>>,
+    terminal: Terminal<B>,
     task_manager: Option<TaskManager>,
     should_quit: bool,
     last_tick: Instant,
     needs_redraw: bool,
 }
 
-impl App {
+impl App<CrosstermBackend<Stdout>> {
     /// Cria a instância principal da aplicação.
     pub fn new() -> crate::error::Result<Self> {
-        let model = AppModel::default();
-        let current_screen = screen_for_state(&model.state);
-        let (command_tx, command_rx) = command_channel(COMMAND_CHANNEL_BUFFER);
-        let (event_tx, event_rx) = event_channel(EVENT_CHANNEL_BUFFER);
-        // Clona o sender: uma cópia vai para o TaskManager, outra fica no App
-        // para permitir injeção de eventos em testes.
-        let event_tx_for_app = event_tx.clone();
-        let task_manager = Some(TaskManager::new(command_rx, event_tx));
-
         let backend = CrosstermBackend::new(io::stdout());
         let terminal = Terminal::new(backend)
             .map_err(|error| crate::error::Error::internal(error.to_string()))?;
-
-        Ok(Self {
-            model,
-            ui_state: UiState::default(),
-            command_tx,
-            event_tx: event_tx_for_app,
-            event_rx,
-            current_screen,
-            terminal,
-            task_manager,
-            should_quit: false,
-            last_tick: Instant::now(),
-            needs_redraw: true,
-        })
+        Ok(Self::with_terminal(terminal))
     }
 
     /// Inicia a aplicação em modo TUI.
@@ -155,6 +136,33 @@ impl App {
         });
 
         Ok(guard)
+    }
+}
+
+impl<B: Backend> App<B> {
+    fn with_terminal(terminal: Terminal<B>) -> Self {
+        let model = AppModel::default();
+        let current_screen = screen_for_state(&model.state);
+        let (command_tx, command_rx) = command_channel(COMMAND_CHANNEL_BUFFER);
+        let (event_tx, event_rx) = event_channel(EVENT_CHANNEL_BUFFER);
+        // Clona o sender: uma cópia vai para o TaskManager, outra fica no App
+        // para permitir injeção de eventos em testes.
+        let event_tx_for_app = event_tx.clone();
+        let task_manager = Some(TaskManager::new(command_rx, event_tx));
+
+        Self {
+            model,
+            ui_state: UiState::default(),
+            command_tx,
+            event_tx: event_tx_for_app,
+            event_rx,
+            current_screen,
+            terminal,
+            task_manager,
+            should_quit: false,
+            last_tick: Instant::now(),
+            needs_redraw: true,
+        }
     }
 
     /// Loop principal da aplicação. Executado depois do terminal estar configurado.
@@ -446,8 +454,14 @@ fn draw_if_needed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratatui::backend::TestBackend;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
+
+    fn test_app() -> App<TestBackend> {
+        let terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        App::with_terminal(terminal)
+    }
 
     struct DropScreen(Arc<AtomicUsize>);
 
@@ -585,7 +599,7 @@ mod tests {
     #[test]
     fn test_needs_redraw_starts_true() {
         // A primeira iteração do loop deve sempre desenhar.
-        let app = App::new().expect("App deve ser criado sem terminal interativo");
+        let app = test_app();
         assert!(app.needs_redraw, "needs_redraw deve começar como true");
     }
 
@@ -593,7 +607,7 @@ mod tests {
     fn test_needs_redraw_can_be_cleared() {
         // Após desenhar, o loop limpa needs_redraw; nada deve redesenhar até
         // um novo evento definir true novamente.
-        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        let mut app = test_app();
         app.needs_redraw = false;
         assert!(!app.needs_redraw);
     }
@@ -601,7 +615,7 @@ mod tests {
     #[test]
     fn test_overlay_action_cancel_marks_needs_redraw() {
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        let mut app = test_app();
         app.needs_redraw = false;
         app.ui_state.overlay = Some(Overlay::confirmation(
             "título",
@@ -619,7 +633,7 @@ mod tests {
     #[test]
     fn test_overlay_action_confirm_marks_needs_redraw() {
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        let mut app = test_app();
         app.needs_redraw = false;
         app.ui_state.overlay = Some(Overlay::confirmation(
             "título",
@@ -640,7 +654,7 @@ mod tests {
         // Processá-lo não deve marcar needs_redraw, evitando redesenhos
         // desnecessários de telas estáticas.
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        let mut app = test_app();
         app.needs_redraw = false;
 
         rt.block_on(app.event_tx.send(crate::app::AppEvent::Tick))
@@ -682,7 +696,7 @@ mod tests {
         // Um evento de runtime que altera o estado do modelo deve marcar
         // needs_redraw para que a tela seja redesenhada.
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        let mut app = test_app();
         app.needs_redraw = false;
 
         let erro = crate::error::Error::internal("falha simulada");
@@ -706,7 +720,7 @@ mod tests {
     #[test]
     fn test_resultado_chroot_marca_redraw_sem_mudar_estado() {
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        let mut app = test_app();
         app.model.state = AppState::ChrootActive;
         let previous_state = app.model.state.clone();
         app.needs_redraw = false;
@@ -735,7 +749,7 @@ mod tests {
     #[test]
     fn test_resultado_exportacao_marca_redraw_sem_mudar_estado() {
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let mut app = App::new().expect("App deve ser criado sem terminal interativo");
+        let mut app = test_app();
         app.model.state = AppState::LogsReport;
         let previous_state = app.model.state.clone();
         app.needs_redraw = false;
