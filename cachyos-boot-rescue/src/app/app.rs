@@ -108,6 +108,10 @@ impl App<CrosstermBackend<Stdout>> {
         // Envia comando de saída ao gerenciador de tarefas no caminho normal.
         let _ = app.command_tx.send(AppCommand::Quit).await;
 
+        // Grava um log de encerramento no diretório de trabalho atual antes de
+        // fechar o app. Não impede o encerramento se a gravação não puder ser feita.
+        let _ = crate::logging::log_shutdown_in_current_dir();
+
         // `guard` é dropado aqui, restaurando o terminal mesmo se `result` for Err.
         result
     }
@@ -330,7 +334,29 @@ impl<B: Backend> App<B> {
                     Some((*idx).min(candidate_count - 1))
                 };
             }
-            AppCommand::BuildMountPlan { candidate_idx } => {
+            AppCommand::StartMountSetup { candidate_idx } => {
+                let candidate_count = self
+                    .model
+                    .shared
+                    .discovery_report
+                    .as_ref()
+                    .map(|report| report.linux_candidates.len())
+                    .unwrap_or(0);
+                if *candidate_idx >= candidate_count {
+                    self.model.state = AppState::Error {
+                        message: "A instalação selecionada não está mais disponível.".to_string(),
+                    };
+                } else {
+                    self.model.selected_install = Some(*candidate_idx);
+                    self.model.state = AppState::MountSetup;
+                }
+                self.current_screen = screen_for_state(&self.model.state);
+            }
+            AppCommand::CancelMountSetup => {
+                self.model.state = AppState::InstallSelect;
+                self.current_screen = screen_for_state(&self.model.state);
+            }
+            AppCommand::BuildMountPlan { candidate_idx, .. } => {
                 self.model.selected_install = Some(*candidate_idx);
                 self.model.operation = OperationState::Running {
                     op_id: OpId::new(),

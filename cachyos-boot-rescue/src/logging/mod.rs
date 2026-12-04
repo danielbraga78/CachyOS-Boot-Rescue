@@ -987,6 +987,64 @@ pub fn current_log_dir() -> Option<&'static Path> {
     current_logging().map(|i| i.log_dir())
 }
 
+/// Escreve um log de encerramento da sessão no diretório informado, antes de
+/// fechar o aplicativo.
+///
+/// Registra o timestamp de encerramento e, se o sistema de logging estiver
+/// inicializado, o ID da sessão, o diretório de logs e a contagem de eventos
+/// capturados. Não exige que o logging esteja inicializado para gravar o
+/// arquivo, de modo que o rastro de encerramento fique visível mesmo em
+/// caminhos de erro.
+fn write_shutdown_log(target_dir: &Path) -> Result<PathBuf> {
+    let timestamp = Utc::now().format("%Y%m%d-%H%M%S");
+    let file_name = format!("cachyos-boot-rescue-shutdown-{}.log", timestamp);
+    let log_path = target_dir.join(file_name);
+
+    let mut content = String::new();
+    content.push_str("Encerramento da sessão do cachyos-boot-rescue\n");
+    content.push_str("------------------------------------------------\n");
+    content.push_str(&format!("Timestamp de encerramento: {}\n", Utc::now()));
+
+    if let Some(instance) = current_logging() {
+        content.push_str(&format!("ID da sessão: {}\n", instance.session_id()));
+        content.push_str(&format!(
+            "Diretório de logs da sessão: {}\n",
+            instance.log_dir().display()
+        ));
+        content.push_str(&format!(
+            "Eventos capturados nesta sessão: {}\n",
+            instance.get_session_events().len()
+        ));
+    }
+
+    content.push_str("Motivo: fechamento do aplicativo\n");
+
+    std::fs::write(&log_path, content)
+        .with_path_context(&log_path, "escrevendo log de encerramento")?;
+
+    if let Some(instance) = current_logging() {
+        tracing::info!(
+            session_id = %instance.session_id(),
+            shutdown_log_path = %log_path.display(),
+            "Log de encerramento gravado antes de fechar o aplicativo"
+        );
+    }
+
+    Ok(log_path)
+}
+
+/// Escreve um log de encerramento da sessão no diretório de trabalho atual,
+/// antes de fechar o aplicativo.
+///
+/// Chamado no caminho de saída de `App::run` para garantir que um registro
+/// visível fique no diretório de trabalho do usuário mesmo quando o app é
+/// encerrado. Uma falha ao gravar o log não impede o encerramento do app.
+pub fn log_shutdown_in_current_dir() -> Result<PathBuf> {
+    let cwd = std::env::current_dir()
+        .map_err(|e| Error::internal_with_source("obtendo diretório de trabalho atual", e))?;
+    write_shutdown_log(&cwd)
+}
+
 /// Sanitiza uma string de saída usando o sanitizador da sessão atual.
 /// Se o logging não estiver inicializado, retorna a string original.
 pub fn sanitize_output(input: &str) -> String {
@@ -1341,6 +1399,36 @@ mod tests {
             output.contains("--key-file=***REDACTED***")
                 || output.contains("--key-file ***REDACTED***"),
             "output deveria redigir --key-file: {output}"
+        );
+    }
+
+    #[test]
+    fn test_write_shutdown_log_cria_arquivo_em_diretorio_alvo() {
+        let dir = tempdir().unwrap();
+        let log_path = write_shutdown_log(dir.path()).unwrap();
+
+        // O arquivo deve ser criado dentro do diretório alvo informado.
+        assert!(log_path.starts_with(dir.path()));
+        let file_name = log_path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        assert!(
+            file_name.starts_with("cachyos-boot-rescue-shutdown-"),
+            "nome do arquivo inesperado: {file_name}"
+        );
+        assert_eq!(log_path.extension().and_then(|e| e.to_str()), Some("log"));
+
+        // O conteúdo deve conter os campos esperados de encerramento.
+        let content = std::fs::read_to_string(&log_path).unwrap();
+        assert!(
+            content.contains("Encerramento da sessão do cachyos-boot-rescue"),
+            "conteúdo ausente: {content}"
+        );
+        assert!(
+            content.contains("Motivo: fechamento do aplicativo"),
+            "conteúdo ausente: {content}"
+        );
+        assert!(
+            content.contains("Timestamp de encerramento:"),
+            "conteúdo ausente: {content}"
         );
     }
 }

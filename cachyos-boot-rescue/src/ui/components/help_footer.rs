@@ -131,6 +131,31 @@ pub mod default_bindings {
         ]
     }
 
+    pub fn mount_setup() -> Vec<KeyBinding> {
+        vec![
+            KeyBinding {
+                key: "↑/↓".into(),
+                description: "Selecionar ESP".into(),
+            },
+            KeyBinding {
+                key: "Enter".into(),
+                description: "Confirmar/continuar".into(),
+            },
+            KeyBinding {
+                key: "Y/N".into(),
+                description: "Preset Btrfs".into(),
+            },
+            KeyBinding {
+                key: "U/B".into(),
+                description: "Firmware não detectado".into(),
+            },
+            KeyBinding {
+                key: "Esc".into(),
+                description: "Voltar".into(),
+            },
+        ]
+    }
+
     pub fn diagnostic() -> Vec<KeyBinding> {
         vec![
             KeyBinding {

@@ -1,6 +1,14 @@
 # Instruções para agentes
 
-Leia `Docs/ai/START_HERE.md` e `Docs/ai/CURRENT_STATUS.md` antes de trabalhar. Use `Docs/ai/DOCUMENTATION_MAP.md` para abrir apenas o contexto relevante à tarefa.
+No início de cada sessão, leia obrigatoriamente `Docs/ai/PROJECT_PREFERENCES.md` e `Docs/ai/CURRENT_STATUS.md`, além de `Docs/ai/START_HERE.md`.
+Use `Docs/ai/DOCUMENTATION_MAP.md` para abrir apenas o contexto relevante à tarefa.
+
+## Preferências e encaminhamentos do usuário
+
+- Sempre que o usuário expressar uma preferência, uma direção, um encaminhamento ou uma decisão sobre como trabalhar no projeto, adicione o item a `Docs/ai/PROJECT_PREFERENCES.md` assim que ele for identificado.
+- Preserve a intenção original em palavras claras, sem substituir preferências por inferências. Evite duplicar itens já registrados; quando algo já registrado mudar, atualize o item anterior em vez de criar um novo registro contraditório.
+- Use o arquivo como fonte obrigatória de preferências persistentes. Quando o usuário pedir algo que contradiga o arquivo, aplique a instrução mais recente e atualize o registro.
+- Não adicione a preferências fatos de estado temporários, resultados de validação ou progresso de implementação; esses dados pertencem a `Docs/ai/CURRENT_STATUS.md`.
 
 ## Segurança e integridade
 

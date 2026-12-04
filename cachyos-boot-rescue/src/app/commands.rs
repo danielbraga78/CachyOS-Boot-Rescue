@@ -4,6 +4,7 @@ use crate::app::model::OpId;
 use crate::diagnostic::types::DiagnosticConfig;
 use crate::operations::backup::RepairPlan;
 use crate::repair::RepairKind;
+use crate::storage::MountPlanSelections;
 use std::path::PathBuf;
 
 /// Comandos que podem ser despachados para o TaskManager.
@@ -14,8 +15,15 @@ pub enum AppCommand {
     /// Move a seleção na lista de instalações para o índice informado.
     /// Não inicia operação; apenas atualiza o estado de navegação no modelo.
     SelectInstall { idx: usize },
-    /// Constrói plano de montagem para o candidato selecionado.
-    BuildMountPlan { candidate_idx: usize },
+    /// Abre configuração explícita das partições da instalação selecionada.
+    StartMountSetup { candidate_idx: usize },
+    /// Cancela a configuração da montagem e volta à seleção de instalação.
+    CancelMountSetup,
+    /// Constrói plano de montagem com as escolhas confirmadas na tela de configuração.
+    BuildMountPlan {
+        candidate_idx: usize,
+        selections: MountPlanSelections,
+    },
     /// Executa montagem com o plano fornecido.
     ExecuteMount { plan: crate::storage::MountPlan },
     /// Executa comando no chroot.

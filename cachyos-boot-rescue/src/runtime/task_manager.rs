@@ -99,9 +99,10 @@ impl TaskManager {
     pub async fn handle_command(&mut self, command: AppCommand) {
         match command {
             AppCommand::RunDiscovery => self.spawn_discovery(),
-            AppCommand::BuildMountPlan { candidate_idx } => {
-                self.spawn_build_mount_plan(candidate_idx)
-            }
+            AppCommand::BuildMountPlan {
+                candidate_idx,
+                selections,
+            } => self.spawn_build_mount_plan(candidate_idx, selections),
             AppCommand::ExecuteMount { plan } => self.spawn_mount(plan),
             AppCommand::ExecuteChrootCommand { command } => self.send_chroot_command(command).await,
             AppCommand::RunDiagnostic {
@@ -116,6 +117,8 @@ impl TaskManager {
             | AppCommand::ConfirmTransaction
             | AppCommand::CancelTransaction
             | AppCommand::SelectInstall { .. }
+            | AppCommand::StartMountSetup { .. }
+            | AppCommand::CancelMountSetup
             | AppCommand::BackToDiscovery
             | AppCommand::BackToWelcome
             | AppCommand::TerminalResize
@@ -325,7 +328,11 @@ impl TaskManager {
         Ok(report)
     }
 
-    fn spawn_build_mount_plan(&mut self, candidate_idx: usize) {
+    fn spawn_build_mount_plan(
+        &mut self,
+        candidate_idx: usize,
+        selections: crate::storage::MountPlanSelections,
+    ) {
         let report = match self.discovery_report.lock() {
             Ok(report) => report.clone(),
             Err(_) => {
@@ -361,11 +368,12 @@ impl TaskManager {
         let op_id = OpId::new();
         self.spawn_tracked(op_id, OpKind::Discovery, async move {
             let result = tokio::task::spawn_blocking(move || {
-                storage::build_mount_plan(
+                storage::build_mount_plan_with_selections(
                     &candidate,
                     &report.devices,
                     candidate.fstab_content.as_deref(),
                     &root_mount,
+                    &selections,
                 )
             })
             .await
@@ -1156,6 +1164,7 @@ mod tests {
                 options: "defaults".to_string(),
                 is_btrfs_subvolume: false,
                 subvolume: None,
+                subvolume_ref: None,
                 status: MountEntryStatus::Planned,
                 source_device: None,
                 fstab_entry: None,
@@ -1170,6 +1179,7 @@ mod tests {
                 options: "umask=0077".to_string(),
                 is_btrfs_subvolume: false,
                 subvolume: None,
+                subvolume_ref: None,
                 status: MountEntryStatus::Planned,
                 source_device: None,
                 fstab_entry: None,

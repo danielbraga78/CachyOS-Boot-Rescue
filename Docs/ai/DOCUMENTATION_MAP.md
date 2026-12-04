@@ -15,7 +15,7 @@ Abra somente o material necessário à tarefa. O estado atual fica em [`CURRENT_
 | Reproduzir falhas e validar mudanças | [`testing/TEST_STRATEGY.md`](../testing/TEST_STRATEGY.md), [`testing/FAILURE_INJECTION.md`](../testing/FAILURE_INJECTION.md), [`spikes/architecture-cgroup-command-containment-spike.md`](../spikes/architecture-cgroup-command-containment-spike.md) |
 | Desenvolvimento e validação | [`DEVELOPMENT_RULES.md`](DEVELOPMENT_RULES.md), [`TASK_WORKFLOW.md`](TASK_WORKFLOW.md) |
 | Refinamento da TUI (4 fases) | [`../planning/TUI_REFINEMENT_4_PHASES.md`](../planning/TUI_REFINEMENT_4_PHASES.md) |
-| Instrucoes de agentes | [`../../AGENTS.md`](../../AGENTS.md), [`START_HERE.md`](START_HERE.md), [`CURRENT_STATUS.md`](CURRENT_STATUS.md) |
+| Instrucoes de agentes e preferências persistentes | [`../../AGENTS.md`](../../AGENTS.md), [`START_HERE.md`](START_HERE.md), [`PROJECT_PREFERENCES.md`](PROJECT_PREFERENCES.md), [`CURRENT_STATUS.md`](CURRENT_STATUS.md) |
 | Fontes externas | [`../../Sources/references/README.md`](../../Sources/references/README.md) |
 
 Não liste aqui documentos futuros: inclua um caminho somente depois que o arquivo existir.

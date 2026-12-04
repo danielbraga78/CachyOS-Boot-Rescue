@@ -362,17 +362,29 @@ pub fn execute_mount(entry: &MountPlanEntry, session: &MountSession) -> Result<(
         cmd.arg("-o").arg(&entry.options);
     }
 
-    // Para Btrfs com subvolume, adiciona opção
+    // Para Btrfs com subvolume, adiciona opção.
+    // Usa a referência tipada (subvolid=<ID> quando disponível) para evitar
+    // gerar subvol=id=N a partir de um subvolid declarado no fstab.
+    let subvol_option = entry
+        .subvolume_ref
+        .as_ref()
+        .map(|r| r.mount_option())
+        .or_else(|| {
+            entry
+                .subvolume
+                .as_deref()
+                .map(crate::storage::btrfs::get_subvol_mount_option)
+        });
+
     if entry.is_btrfs_subvolume
-        && let Some(ref subvol) = entry.subvolume
+        && let Some(subvol_opt) = subvol_option
     {
         let current_opts = if entry.options.is_empty() {
             String::new()
         } else {
             format!("{},", entry.options)
         };
-        cmd.arg("-o")
-            .arg(format!("{}subvol={}", current_opts, subvol));
+        cmd.arg("-o").arg(format!("{}{subvol_opt}", current_opts));
     }
 
     cmd.arg(&entry.device_path).arg(&target_mount_point);
@@ -739,6 +751,7 @@ mod tests {
             options: "rw".to_string(),
             is_btrfs_subvolume: false,
             subvolume: None,
+            subvolume_ref: None,
             status: MountEntryStatus::Planned,
             source_device: None,
             fstab_entry: None,

@@ -4,10 +4,13 @@
 //! e dependências entre montagens.
 
 use crate::discovery::types::{BlockDevice, FilesystemType};
+use crate::storage::btrfs::{BtrfsSubvolumeRef, parse_subvolume_ref};
 use crate::storage::fstab::FstabEntrySafe;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+
+const ESP_MOUNT_OPTIONS: &str = "rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro";
 
 /// Tipo de montagem no plano.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,8 +64,10 @@ pub struct MountPlanEntry {
     pub options: String,
     /// Se é montagem Btrfs com subvolume.
     pub is_btrfs_subvolume: bool,
-    /// Nome do subvolume (se aplicável).
+    /// Nome do subvolume (se aplicável) — mantido para exibição e retrocompatibilidade.
     pub subvolume: Option<String>,
+    /// Referência tipada ao subvolume (nome ou ID numérico).
+    pub subvolume_ref: Option<BtrfsSubvolumeRef>,
     /// Status da entrada no plano.
     pub status: MountEntryStatus,
     /// Dispositivo de origem (para rastreamento).
@@ -137,6 +142,22 @@ pub struct MountPlan {
     pub warnings: Vec<String>,
     /// Erros que impedem execução do plano.
     pub errors: Vec<String>,
+}
+
+/// Escolhas explícitas feitas durante a configuração da montagem.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MountPlanSelections {
+    /// ESP escolhida e seu ponto de montagem lógico.
+    pub esp: Option<EspMountSelection>,
+    /// Subvolume raiz escolhido para uma instalação Btrfs (nome ou ID).
+    pub root_subvolume: Option<BtrfsSubvolumeRef>,
+}
+
+/// Dispositivo ESP e ponto de montagem escolhidos pelo usuário.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EspMountSelection {
+    pub device_path: PathBuf,
+    pub mount_point: PathBuf,
 }
 
 impl MountPlan {
@@ -262,10 +283,13 @@ impl MountPlan {
                 MountEntryStatus::AlreadyMounted => " (já montado)",
                 MountEntryStatus::Failed => " (FALHOU)",
             };
-            let subvol = entry
-                .subvolume
-                .as_deref()
-                .map_or(String::new(), |s| format!(" subvol={}", s));
+            let subvol = match &entry.subvolume_ref {
+                Some(r) => format!(" {}", r.mount_option()),
+                None => entry
+                    .subvolume
+                    .as_deref()
+                    .map_or(String::new(), |s| format!(" subvol={}", s)),
+            };
             lines.push(format!(
                 "  {} -> {} ({:?}){}{}",
                 entry.device_path.display(),
@@ -312,6 +336,7 @@ impl MountPlan {
                     options: e.options.clone(),
                     is_btrfs_subvolume: e.is_btrfs_subvolume,
                     subvolume: e.subvolume.clone(),
+                    subvolume_ref: e.subvolume_ref.clone(),
                     status: e.status,
                     fstab_entry: e.fstab_entry.clone(),
                     dependencies: e.dependencies.clone(),
@@ -345,6 +370,7 @@ pub struct MountPlanEntrySafe {
     pub options: String,
     pub is_btrfs_subvolume: bool,
     pub subvolume: Option<String>,
+    pub subvolume_ref: Option<BtrfsSubvolumeRef>,
     pub status: MountEntryStatus,
     pub fstab_entry: Option<FstabEntrySafe>,
     pub dependencies: Vec<PathBuf>,
@@ -375,6 +401,23 @@ pub fn build_mount_plan(
     all_devices: &[crate::discovery::types::BlockDevice],
     fstab_content: Option<&str>,
     root_mount: &Path,
+) -> MountPlan {
+    build_mount_plan_with_selections(
+        candidate,
+        all_devices,
+        fstab_content,
+        root_mount,
+        &MountPlanSelections::default(),
+    )
+}
+
+/// Constrói um plano incorporando as escolhas explícitas de ESP e subvolume raiz.
+pub fn build_mount_plan_with_selections(
+    candidate: &crate::discovery::types::LinuxInstallationCandidate,
+    all_devices: &[crate::discovery::types::BlockDevice],
+    fstab_content: Option<&str>,
+    root_mount: &Path,
+    selections: &MountPlanSelections,
 ) -> MountPlan {
     let mut plan = MountPlan::new();
 
@@ -436,7 +479,20 @@ pub fn build_mount_plan(
     let root_fs_type = candidate
         .root_device
         .filesystem
-        .unwrap_or(FilesystemType::Unknown);
+        .filter(|filesystem| *filesystem != FilesystemType::Unknown)
+        .unwrap_or(candidate.root_filesystem.fstype);
+
+    if let Some(subvolume) = &selections.root_subvolume {
+        if root_fs_type != FilesystemType::Btrfs {
+            plan.add_error(
+                "Um subvolume raiz foi informado para uma partição que não é Btrfs".to_string(),
+            );
+        } else if let BtrfsSubvolumeRef::Name(name) = subvolume
+            && !is_valid_btrfs_subvolume_name(name)
+        {
+            plan.add_error(format!("Nome de subvolume Btrfs inválido: {name}"));
+        }
+    }
 
     // Validação: se fstab tem entrada para /, deve corresponder ao dispositivo do candidato
     if let Some(root_fstab_entry) = fstab_entries
@@ -473,14 +529,41 @@ pub fn build_mount_plan(
     }
 
     // Entrada raiz (sempre primeira)
+    // Subvolume raiz: seleção explícita do usuário tem prioridade, depois o
+    // subvolume declarado no fstab para a raiz (ex: subvolid=256 ou subvol=@).
+    let fstab_root_subvolume_ref = fstab_entries
+        .iter()
+        .find(|e| e.mount_point.as_os_str() == "/")
+        .and_then(|e| e.options.subvolume_ref.clone());
+    let fstab_root_options = fstab_entries
+        .iter()
+        .find(|e| e.mount_point.as_os_str() == "/")
+        .map(|e| e.options.to_mount_options())
+        .unwrap_or_else(|| "rw,relatime".to_string());
+    let root_subvolume_ref = selections
+        .root_subvolume
+        .clone()
+        .or(fstab_root_subvolume_ref)
+        .or_else(|| {
+            candidate
+                .btrfs_subvolume
+                .as_deref()
+                .map(parse_subvolume_ref)
+        });
+    let root_subvolume_name = match &root_subvolume_ref {
+        Some(BtrfsSubvolumeRef::Name(n)) => Some(n.clone()),
+        _ => candidate.btrfs_subvolume.clone(),
+    };
     let root_entry = MountPlanEntry {
         mount_type: MountType::Root,
         device_path: root_device_path.clone(),
         mount_point: PathBuf::from("/"),
         fs_type: root_fs_type,
-        options: "rw,relatime".to_string(),
-        is_btrfs_subvolume: candidate.is_btrfs_subvolume,
-        subvolume: candidate.btrfs_subvolume.clone(),
+        options: fstab_root_options,
+        is_btrfs_subvolume: candidate.is_btrfs_subvolume
+            || (root_fs_type == FilesystemType::Btrfs && root_subvolume_ref.is_some()),
+        subvolume: root_subvolume_name,
+        subvolume_ref: root_subvolume_ref,
         status: if candidate.root_device.mountpoint.is_some() {
             MountEntryStatus::AlreadyMounted
         } else {
@@ -546,6 +629,7 @@ pub fn build_mount_plan(
                 options: String::new(),
                 is_btrfs_subvolume: false,
                 subvolume: None,
+                subvolume_ref: None,
                 status: MountEntryStatus::SkippedNoauto,
                 source_device: None,
                 fstab_entry: Some(fstab_entry.to_safe_projection()),
@@ -590,6 +674,7 @@ pub fn build_mount_plan(
                 options: String::new(),
                 is_btrfs_subvolume: false,
                 subvolume: None,
+                subvolume_ref: None,
                 status,
                 source_device: None,
                 fstab_entry: Some(fstab_entry.to_safe_projection()),
@@ -623,7 +708,7 @@ pub fn build_mount_plan(
         };
 
         // Encontra dispositivo de origem
-        let source_device = all_devices.iter().find(|d| d.path == device_path).cloned();
+        let source_device = find_device(all_devices, &device_path).cloned();
 
         let entry = MountPlanEntry {
             mount_type,
@@ -633,6 +718,7 @@ pub fn build_mount_plan(
             options: fstab_entry.options.to_mount_options(),
             is_btrfs_subvolume: false, // Será detectado se Btrfs
             subvolume: fstab_entry.options.subvol.clone(),
+            subvolume_ref: fstab_entry.options.subvolume_ref.clone(),
             status: final_status,
             source_device,
             fstab_entry: Some(fstab_entry.to_safe_projection()),
@@ -645,8 +731,8 @@ pub fn build_mount_plan(
     // Adiciona partições de boot/ESP do candidato se não estiverem no fstab
     for esp in &candidate.boot_partitions {
         let mount_point = match esp.mountpoint.as_ref() {
-            Some(mp) => mp.clone(),
-            None => continue, // Não montada, não planejamos montar ESP não referenciada
+            Some(mp) if is_logical_boot_mount_point(mp) => mp.clone(),
+            _ => continue, // Montagens do host não definem o destino lógico da instalação
         };
 
         // Validação: ponto de montagem não escapa da raiz
@@ -671,9 +757,10 @@ pub fn build_mount_plan(
             device_path: esp.device.path.clone(),
             mount_point,
             fs_type: esp.filesystem.fstype,
-            options: "rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro".to_string(),
+            options: ESP_MOUNT_OPTIONS.to_string(),
             is_btrfs_subvolume: false,
             subvolume: None,
+            subvolume_ref: None,
             status: if already_mounted {
                 MountEntryStatus::AlreadyMounted
             } else {
@@ -687,17 +774,39 @@ pub fn build_mount_plan(
         plan.add_entry(entry);
     }
 
+    if let Some(esp_selection) = &selections.esp {
+        add_selected_esp(
+            &mut plan,
+            candidate,
+            all_devices,
+            esp_selection,
+            root_device_path,
+        );
+    }
+
     // Detecta Btrfs subvolumes em outras partições
     for entry in &mut plan.entries {
         if entry.fs_type == FilesystemType::Btrfs
             && !entry.is_btrfs_subvolume
             && let Some(ref dev) = entry.source_device
-            && candidate.is_btrfs_subvolume
+            && (candidate.is_btrfs_subvolume || selections.root_subvolume.is_some())
             && dev.path == candidate.root_device.path
         {
             entry.is_btrfs_subvolume = true;
             if entry.subvolume.is_none() {
-                entry.subvolume = candidate.btrfs_subvolume.clone();
+                entry.subvolume = selections
+                    .root_subvolume
+                    .as_ref()
+                    .map(|r| match r {
+                        BtrfsSubvolumeRef::Name(n) => n.clone(),
+                        BtrfsSubvolumeRef::Id(_) => {
+                            candidate.btrfs_subvolume.clone().unwrap_or_default()
+                        }
+                    })
+                    .or_else(|| candidate.btrfs_subvolume.clone());
+            }
+            if entry.subvolume_ref.is_none() {
+                entry.subvolume_ref = selections.root_subvolume.clone();
             }
         }
     }
@@ -710,13 +819,191 @@ pub fn build_mount_plan(
     plan
 }
 
+fn add_selected_esp(
+    plan: &mut MountPlan,
+    candidate: &crate::discovery::types::LinuxInstallationCandidate,
+    all_devices: &[BlockDevice],
+    selection: &EspMountSelection,
+    root_device_path: &Path,
+) {
+    if !is_valid_mount_point(&selection.mount_point) {
+        plan.add_error(format!(
+            "Ponto de montagem da ESP inválido: {}",
+            selection.mount_point.display()
+        ));
+        return;
+    }
+
+    if selection.device_path == root_device_path {
+        plan.add_error("A ESP selecionada não pode ser a partição raiz".to_string());
+        return;
+    }
+
+    let Some(device) = find_device(all_devices, &selection.device_path).or_else(|| {
+        candidate
+            .boot_partitions
+            .iter()
+            .find(|esp| esp.device.path == selection.device_path)
+            .map(|esp| &esp.device)
+    }) else {
+        plan.add_error(format!(
+            "A ESP selecionada não está entre os dispositivos descobertos: {}",
+            selection.device_path.display()
+        ));
+        return;
+    };
+
+    let Some(filesystem) = device
+        .filesystem
+        .filter(|filesystem| *filesystem != FilesystemType::Unknown)
+        .or_else(|| {
+            candidate
+                .boot_partitions
+                .iter()
+                .find(|esp| esp.device.path == selection.device_path)
+                .map(|esp| esp.filesystem.fstype)
+        })
+    else {
+        plan.add_error(format!(
+            "Não foi possível identificar o filesystem da ESP selecionada: {}",
+            selection.device_path.display()
+        ));
+        return;
+    };
+    if !filesystem.is_fat() {
+        plan.add_error(format!(
+            "A ESP selecionada não tem um filesystem FAT reconhecido: {}",
+            selection.device_path.display()
+        ));
+        return;
+    }
+
+    let is_esp = device
+        .partition_type
+        .as_ref()
+        .is_some_and(|partition_type| partition_type.is_esp())
+        || candidate
+            .boot_partitions
+            .iter()
+            .any(|esp| esp.device.path == selection.device_path);
+    if !is_esp {
+        plan.add_error(format!(
+            "A partição selecionada não foi identificada como ESP: {}",
+            selection.device_path.display()
+        ));
+        return;
+    }
+
+    if let Some(existing_mount_point) = plan
+        .entries
+        .iter()
+        .find(|entry| {
+            entry.device_path == selection.device_path
+                && !entry.device_path.as_os_str().is_empty()
+                && entry.mount_point != selection.mount_point
+        })
+        .map(|entry| entry.mount_point.clone())
+    {
+        plan.add_error(format!(
+            "A ESP já está planejada em {}; escolha esse ponto de montagem em vez de {}",
+            existing_mount_point.display(),
+            selection.mount_point.display()
+        ));
+        return;
+    }
+
+    let existing_mount_device = plan
+        .entries
+        .iter()
+        .find(|entry| entry.mount_point == selection.mount_point)
+        .map(|entry| entry.device_path.clone());
+    if let Some(device_path) = existing_mount_device.filter(|device_path| {
+        !device_path.as_os_str().is_empty() && device_path != &selection.device_path
+    }) {
+        plan.add_error(format!(
+            "O ponto de montagem {} já está associado a {}",
+            selection.mount_point.display(),
+            device_path.display()
+        ));
+        return;
+    }
+
+    if let Some(existing) = plan
+        .entries
+        .iter_mut()
+        .find(|entry| entry.mount_point == selection.mount_point)
+    {
+        existing.mount_type = mount_type_from_path(&selection.mount_point);
+        existing.device_path = selection.device_path.clone();
+        existing.fs_type = filesystem;
+        existing.options = ESP_MOUNT_OPTIONS.to_string();
+        existing.status = MountEntryStatus::Planned;
+        existing.source_device = Some(device.clone());
+        existing.error = None;
+        return;
+    }
+
+    plan.add_entry(MountPlanEntry {
+        mount_type: mount_type_from_path(&selection.mount_point),
+        device_path: selection.device_path.clone(),
+        mount_point: selection.mount_point.clone(),
+        fs_type: filesystem,
+        options: ESP_MOUNT_OPTIONS.to_string(),
+        is_btrfs_subvolume: false,
+        subvolume: None,
+        subvolume_ref: None,
+        status: MountEntryStatus::Planned,
+        source_device: Some(device.clone()),
+        fstab_entry: None,
+        dependencies: vec![PathBuf::from("/")],
+        error: None,
+    });
+}
+
+fn find_device<'a>(devices: &'a [BlockDevice], path: &Path) -> Option<&'a BlockDevice> {
+    devices.iter().find_map(|device| {
+        if device.path == path {
+            Some(device)
+        } else {
+            find_device(&device.children, path)
+        }
+    })
+}
+
+pub(crate) fn is_valid_mount_point(path: &Path) -> bool {
+    path.is_absolute()
+        && path != Path::new("/")
+        && !path.to_string_lossy().chars().any(char::is_control)
+        && !path
+            .components()
+            .any(|component| component == std::path::Component::ParentDir)
+}
+
+fn is_logical_boot_mount_point(path: &Path) -> bool {
+    matches!(path.to_str(), Some("/boot" | "/boot/efi" | "/efi"))
+}
+
+pub(crate) fn is_valid_btrfs_subvolume_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('/')
+        && !name.contains(',')
+        && !name.chars().any(char::is_control)
+        && Path::new(name)
+            .components()
+            .all(|component| matches!(component, std::path::Component::Normal(_)))
+}
+
 fn mount_type_from_path(path: &Path) -> MountType {
-    match path.to_string_lossy().as_ref() {
-        "/boot" => MountType::Boot,
-        "/boot/efi" | "/efi" => MountType::Esp,
-        "/home" => MountType::Home,
-        "/var" => MountType::Var,
-        _ => MountType::Other,
+    if path == Path::new("/boot") {
+        MountType::Boot
+    } else if path == Path::new("/boot/efi") || path == Path::new("/efi") {
+        MountType::Esp
+    } else if path == Path::new("/home") {
+        MountType::Home
+    } else if path == Path::new("/var") {
+        MountType::Var
+    } else {
+        MountType::Other
     }
 }
 
@@ -949,6 +1236,217 @@ mod tests {
     }
 
     #[test]
+    fn explicit_esp_selection_plans_an_unmounted_partition() {
+        let mut candidate = create_test_candidate();
+        candidate.boot_partitions[0].mountpoint = None;
+        candidate.boot_partitions[0].device.mountpoint = None;
+        let devices = create_test_devices();
+        let selections = MountPlanSelections {
+            esp: Some(EspMountSelection {
+                device_path: PathBuf::from("/dev/sda1"),
+                mount_point: PathBuf::from("/efi"),
+            }),
+            root_subvolume: None,
+        };
+
+        let plan = build_mount_plan_with_selections(
+            &candidate,
+            &devices,
+            None,
+            Path::new("/mnt/target"),
+            &selections,
+        );
+
+        assert!(!plan.has_blocking_errors(), "{:?}", plan.errors);
+        let esp = plan
+            .entries
+            .iter()
+            .find(|entry| entry.device_path == Path::new("/dev/sda1"))
+            .expect("selected ESP should be included");
+        assert_eq!(esp.mount_point, Path::new("/efi"));
+        assert_eq!(esp.status, MountEntryStatus::Planned);
+    }
+
+    #[test]
+    fn host_mount_path_is_not_used_as_target_esp_mountpoint() {
+        let mut candidate = create_test_candidate();
+        candidate.boot_partitions[0].mountpoint =
+            Some(PathBuf::from("/mnt/cachyos-boot-rescue/root/boot/efi"));
+        let plan = build_mount_plan(
+            &candidate,
+            &create_test_devices(),
+            None,
+            Path::new("/mnt/target"),
+        );
+
+        assert!(
+            plan.entries
+                .iter()
+                .all(|entry| entry.mount_point
+                    != Path::new("/mnt/cachyos-boot-rescue/root/boot/efi"))
+        );
+    }
+
+    #[test]
+    fn explicit_btrfs_root_subvolume_overrides_discovered_value() {
+        let mut candidate = create_test_candidate();
+        candidate.root_device.filesystem = Some(FilesystemType::Btrfs);
+        candidate.root_filesystem.fstype = FilesystemType::Btrfs;
+        candidate.is_btrfs_subvolume = true;
+        candidate.btrfs_subvolume = Some("@old".to_string());
+        let selections = MountPlanSelections {
+            esp: None,
+            root_subvolume: Some(BtrfsSubvolumeRef::Name("@".to_string())),
+        };
+
+        let plan = build_mount_plan_with_selections(
+            &candidate,
+            &[],
+            None,
+            Path::new("/mnt/target"),
+            &selections,
+        );
+
+        assert!(!plan.has_blocking_errors(), "{:?}", plan.errors);
+        assert_eq!(plan.entries[0].subvolume.as_deref(), Some("@"));
+        assert!(plan.entries[0].is_btrfs_subvolume);
+    }
+
+    #[test]
+    fn btrfs_root_subvolume_by_id_uses_subvolid_option() {
+        let mut candidate = create_test_candidate();
+        candidate.root_device.filesystem = Some(FilesystemType::Btrfs);
+        candidate.root_filesystem.fstype = FilesystemType::Btrfs;
+        candidate.is_btrfs_subvolume = true;
+        let selections = MountPlanSelections {
+            esp: None,
+            root_subvolume: Some(BtrfsSubvolumeRef::Id(256)),
+        };
+
+        let plan = build_mount_plan_with_selections(
+            &candidate,
+            &[],
+            None,
+            Path::new("/mnt/target"),
+            &selections,
+        );
+
+        assert!(!plan.has_blocking_errors(), "{:?}", plan.errors);
+        assert_eq!(
+            plan.entries[0].subvolume_ref,
+            Some(BtrfsSubvolumeRef::Id(256))
+        );
+    }
+
+    #[test]
+    fn fstab_subvolid_does_not_become_subvol_id_in_plan() {
+        let mut candidate = create_test_candidate();
+        candidate.root_device.filesystem = Some(FilesystemType::Btrfs);
+        candidate.root_filesystem.fstype = FilesystemType::Btrfs;
+        candidate.is_btrfs_subvolume = true;
+        candidate.fstab_content = Some("UUID=root-uuid / btrfs rw,subvolid=256 0 1\n".to_string());
+
+        let plan = build_mount_plan(
+            &candidate,
+            &create_test_devices(),
+            candidate.fstab_content.as_deref(),
+            Path::new("/mnt/target"),
+        );
+
+        assert!(!plan.has_blocking_errors(), "{:?}", plan.errors);
+        let root = &plan.entries[0];
+        assert_eq!(
+            root.subvolume_ref,
+            Some(BtrfsSubvolumeRef::Id(256)),
+            "subvolid=256 deve virar subvolume_ref Id, não subvol=id=256"
+        );
+        assert!(root.options.contains("subvolid=256"));
+        assert!(!root.options.contains("subvol=id=256"));
+    }
+
+    #[test]
+    fn btrfs_subvolume_declared_but_device_missing_shows_error_no_fallback() {
+        let mut candidate = create_test_candidate();
+        candidate.root_device.filesystem = Some(FilesystemType::Btrfs);
+        candidate.root_filesystem.fstype = FilesystemType::Btrfs;
+        candidate.is_btrfs_subvolume = true;
+        // root_device aponta para /dev/sda2, mas não passamos dispositivos => não resolvido
+        let selections = MountPlanSelections {
+            esp: None,
+            root_subvolume: Some(BtrfsSubvolumeRef::Name("@missing".to_string())),
+        };
+
+        let plan = build_mount_plan_with_selections(
+            &candidate,
+            &[],
+            None,
+            Path::new("/mnt/target"),
+            &selections,
+        );
+
+        // O plano mantém o subvolume declarado e não escolhe outro silenciosamente.
+        assert_eq!(
+            plan.entries[0].subvolume_ref,
+            Some(BtrfsSubvolumeRef::Name("@missing".to_string()))
+        );
+        assert_eq!(plan.entries[0].subvolume.as_deref(), Some("@missing"));
+    }
+
+    #[test]
+    fn invalid_explicit_esp_mountpoint_blocks_plan() {
+        let candidate = create_test_candidate();
+        let selections = MountPlanSelections {
+            esp: Some(EspMountSelection {
+                device_path: PathBuf::from("/dev/sda1"),
+                mount_point: PathBuf::from("/"),
+            }),
+            root_subvolume: None,
+        };
+
+        let plan = build_mount_plan_with_selections(
+            &candidate,
+            &create_test_devices(),
+            None,
+            Path::new("/mnt/target"),
+            &selections,
+        );
+
+        assert!(plan.has_blocking_errors());
+        assert!(
+            plan.errors
+                .iter()
+                .any(|error| error.contains("Ponto de montagem da ESP inválido"))
+        );
+    }
+
+    #[test]
+    fn explicit_esp_cannot_conflict_with_its_fstab_mountpoint() {
+        let candidate = create_test_candidate();
+        let selections = MountPlanSelections {
+            esp: Some(EspMountSelection {
+                device_path: PathBuf::from("/dev/sda1"),
+                mount_point: PathBuf::from("/efi"),
+            }),
+            root_subvolume: None,
+        };
+
+        let plan = build_mount_plan_with_selections(
+            &candidate,
+            &create_test_devices(),
+            candidate.fstab_content.as_deref(),
+            Path::new("/mnt/target"),
+            &selections,
+        );
+
+        assert!(plan.has_blocking_errors());
+        assert!(
+            plan.errors
+                .iter()
+                .any(|error| error.contains("A ESP já está planejada em /boot/efi"))
+        );
+    }
+
+    #[test]
     fn test_mount_plan_noauto_skipped() {
         let candidate = create_test_candidate();
         let devices = create_test_devices();
@@ -1103,6 +1601,7 @@ mod tests {
             options: "rw".to_string(),
             is_btrfs_subvolume: false,
             subvolume: None,
+            subvolume_ref: None,
             status: MountEntryStatus::Planned,
             source_device: None,
             fstab_entry: None,
@@ -1117,6 +1616,7 @@ mod tests {
             options: "rw".to_string(),
             is_btrfs_subvolume: false,
             subvolume: None,
+            subvolume_ref: None,
             status: MountEntryStatus::Planned,
             source_device: None,
             fstab_entry: None,
@@ -1143,6 +1643,7 @@ mod tests {
             options: "rw".to_string(),
             is_btrfs_subvolume: false,
             subvolume: None,
+            subvolume_ref: None,
             status: MountEntryStatus::Planned,
             source_device: None,
             fstab_entry: None,
@@ -1157,6 +1658,7 @@ mod tests {
             options: "rw".to_string(),
             is_btrfs_subvolume: false,
             subvolume: None,
+            subvolume_ref: None,
             status: MountEntryStatus::Planned,
             source_device: None,
             fstab_entry: None,
@@ -1238,6 +1740,7 @@ mod tests {
             options: "rw".to_string(),
             is_btrfs_subvolume: false,
             subvolume: None,
+            subvolume_ref: None,
             status: MountEntryStatus::Planned,
             source_device: None,
             fstab_entry: None,

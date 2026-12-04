@@ -1,8 +1,9 @@
 # Início para agentes
 
-1. Leia [`../../AGENTS.md`](../../AGENTS.md) e [`CURRENT_STATUS.md`](CURRENT_STATUS.md).
+1. Leia obrigatoriamente [`../../AGENTS.md`](../../AGENTS.md), [`PROJECT_PREFERENCES.md`](PROJECT_PREFERENCES.md) e [`CURRENT_STATUS.md`](CURRENT_STATUS.md).
 2. Confira o diff existente e confirme o escopo/foco atual antes de alterar código.
 3. Use [`DOCUMENTATION_MAP.md`](DOCUMENTATION_MAP.md) para abrir somente os contratos relacionados.
+4. Registre toda preferência, direção ou encaminhamento novo do usuário em [`PROJECT_PREFERENCES.md`](PROJECT_PREFERENCES.md).
 
 CachyOS Boot Rescue é uma aplicação Rust de diagnóstico e recuperação de boot. Prioriza CachyOS/Arch e a preservação de dados; não presume firmware, layout de disco, ESP ou bootloader.
 

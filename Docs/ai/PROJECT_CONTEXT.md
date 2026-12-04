@@ -10,4 +10,4 @@
 - **Testes:** fixtures, mocks, VMs descartáveis e diretórios temporários; nunca discos reais do desenvolvedor.
 - `Sources/` contém projetos e referências independentes; use-os como fontes, não como parte implícita do crate.
 
-O código e o status atual têm precedência sobre planos e descrições históricas. Para decisões de segurança, consulte [`../architecture/PRIVILEGE_MODEL.md`](../architecture/PRIVILEGE_MODEL.md); para detalhes específicos, use [`DOCUMENTATION_MAP.md`](DOCUMENTATION_MAP.md).
+O código e o status atual têm precedência sobre planos e descrições históricas. As preferências persistentes ficam em [`PROJECT_PREFERENCES.md`](PROJECT_PREFERENCES.md). Para decisões de segurança, consulte [`../architecture/PRIVILEGE_MODEL.md`](../architecture/PRIVILEGE_MODEL.md); para detalhes específicos, use [`DOCUMENTATION_MAP.md`](DOCUMENTATION_MAP.md).

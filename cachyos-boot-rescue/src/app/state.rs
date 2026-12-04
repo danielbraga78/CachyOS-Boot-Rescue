@@ -29,6 +29,8 @@ pub enum AppState {
     Discovery,
     /// Tela de seleção de instalação Linux.
     InstallSelect,
+    /// Confirmação da raiz e configuração explícita de ESP/subvolume.
+    MountSetup,
     /// Tela de revisão do plano de montagem.
     MountReview,
     /// Tela de progresso da montagem.

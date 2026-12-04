@@ -106,7 +106,7 @@ impl Screen for InstallSelectScreen {
             KeyCode::Enter => self
                 .list_state
                 .selected
-                .map(|idx| AppCommand::BuildMountPlan { candidate_idx: idx }),
+                .map(|idx| AppCommand::StartMountSetup { candidate_idx: idx }),
             KeyCode::Char('d') => self
                 .list_state
                 .selected
@@ -300,7 +300,7 @@ mod tests {
             .unwrap();
         assert!(matches!(
             command,
-            AppCommand::BuildMountPlan { candidate_idx: 1 }
+            AppCommand::StartMountSetup { candidate_idx: 1 }
         ));
     }
 

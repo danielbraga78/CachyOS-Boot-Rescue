@@ -31,6 +31,23 @@ pub fn build_mount_plan(
     mount_plan::build_mount_plan(candidate, all_devices, fstab_content, root_mount)
 }
 
+/// Constrói MountPlan com as escolhas de ESP e subvolume informadas pelo usuário.
+pub fn build_mount_plan_with_selections(
+    candidate: &crate::discovery::types::LinuxInstallationCandidate,
+    all_devices: &[crate::discovery::types::BlockDevice],
+    fstab_content: Option<&str>,
+    root_mount: &std::path::Path,
+    selections: &MountPlanSelections,
+) -> MountPlan {
+    mount_plan::build_mount_plan_with_selections(
+        candidate,
+        all_devices,
+        fstab_content,
+        root_mount,
+        selections,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

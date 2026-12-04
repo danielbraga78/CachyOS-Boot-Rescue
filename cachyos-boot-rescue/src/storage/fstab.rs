@@ -5,6 +5,7 @@
 
 use crate::discovery::types::FilesystemType;
 use crate::error::Result;
+use crate::storage::btrfs::{BtrfsSubvolumeRef, parse_subvolume_ref};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -87,8 +88,10 @@ pub struct FstabOptions {
     pub read_only: bool,
     /// Se a opção `rw` (read-write) está presente.
     pub read_write: bool,
-    /// Subvolume Btrfs (ex: subvol=@ ou subvolid=123).
+    /// Subvolume Btrfs como string bruta (ex: `@` ou `id=256`).
     pub subvol: Option<String>,
+    /// Referência tipada ao subvolume (nome ou ID), distinguindo `subvol=` de `subvolid=`.
+    pub subvolume_ref: Option<BtrfsSubvolumeRef>,
     /// Outras opções não tratadas especificamente.
     pub other: Vec<String>,
 }
@@ -103,6 +106,7 @@ impl FstabOptions {
         subvol: Option<String>,
         other: Vec<String>,
     ) -> Self {
+        let subvolume_ref = subvol.as_deref().map(parse_subvolume_ref);
         Self {
             raw: String::new(), // Não armazena raw por segurança
             noauto,
@@ -110,6 +114,7 @@ impl FstabOptions {
             read_only,
             read_write,
             subvol,
+            subvolume_ref,
             other,
         }
     }
@@ -131,7 +136,10 @@ impl FstabOptions {
             parts.push("nofail".to_string());
         }
 
-        if let Some(ref subvol) = self.subvol {
+        if let Some(ref subvolume_ref) = self.subvolume_ref {
+            parts.push(subvolume_ref.mount_option());
+        } else if let Some(ref subvol) = self.subvol {
+            // Fallback para dados parseados sem subvolume_ref (retrocompatibilidade).
             if let Some(id) = subvol.strip_prefix("id=") {
                 parts.push(format!("subvolid={id}"));
             } else {
@@ -630,6 +638,10 @@ LABEL=HOME  /home  btrfs  rw,subvol=@home  0  2
         let content = "UUID=xxxx  /  btrfs  rw,subvolid=256  0  1\n";
         let (entries, _) = parse_fstab(content).unwrap();
         assert_eq!(entries[0].options.subvol, Some("id=256".to_string()));
+        assert_eq!(
+            entries[0].options.subvolume_ref,
+            Some(BtrfsSubvolumeRef::Id(256))
+        );
     }
 
     #[test]
@@ -665,6 +677,7 @@ PARTUUID=abcd  /boot  ext4  defaults  0  2
             raw: "rw,relatime,subvol=@".to_string(),
             read_write: true,
             subvol: Some("@".to_string()),
+            subvolume_ref: Some(BtrfsSubvolumeRef::Name("@".to_string())),
             other: vec!["relatime".to_string()],
             ..Default::default()
         };
@@ -672,6 +685,22 @@ PARTUUID=abcd  /boot  ext4  defaults  0  2
         assert!(mount_opts.contains("rw"));
         assert!(mount_opts.contains("subvol=@"));
         assert!(mount_opts.contains("relatime"));
+    }
+
+    #[test]
+    fn test_fstab_options_subvolid_does_not_become_subvol_id() {
+        let opts = FstabOptions {
+            raw: "rw,subvolid=256".to_string(),
+            read_write: true,
+            subvol: Some("id=256".to_string()),
+            subvolume_ref: Some(BtrfsSubvolumeRef::Id(256)),
+            other: vec![],
+            ..Default::default()
+        };
+        let mount_opts = opts.to_mount_options();
+        // NÃO deve gerar "subvol=id=256" nem "subvol=256".
+        assert!(!mount_opts.contains("subvol="));
+        assert!(mount_opts.contains("subvolid=256"));
     }
 
     #[test]
