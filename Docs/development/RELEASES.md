@@ -23,7 +23,11 @@
   `70732604223d4423a000ef2d429c5710519d1e49f2953e694c6bb73bd67a2c01`.
 - [x] Pacote local Arch `0.1.0-9` gerado; SHA-256
   `d722c87968af3fb9361202451b6674f916996232c649a32b00c9afc8fa4bc098`.
-- [ ] Workflow e assets ainda pendentes de publicação.
+- [x] Workflow [47432238795](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47432238795)
+  passou integralmente.
+- [x] Pré-release publicada com pacote e checksums SHA-256/SHA-512.
+- [x] SHA-256 do pacote publicado:
+  `831a586ef049ce50ffbd60c992f47ef7c357bd6ee6d7e0db4850e2bbe7bff0f5`.
 - [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendente.
 
 [`v0.1.0-test.7`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.7)

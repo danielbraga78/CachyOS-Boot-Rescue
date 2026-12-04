@@ -8,6 +8,8 @@
   `70732604223d4423a000ef2d429c5710519d1e49f2953e694c6bb73bd67a2c01`.
 - SHA-256 do pacote local candidato:
   `d722c87968af3fb9361202451b6674f916996232c649a32b00c9afc8fa4bc098`.
+- SHA-256 do pacote publicado:
+  `831a586ef049ce50ffbd60c992f47ef7c357bd6ee6d7e0db4850e2bbe7bff0f5`.
 
 ## Build e verificações
 

@@ -94,7 +94,8 @@ cenários sem evidência como `untested`.
 
 - Validação local em 04/12/2026: `cargo fmt --check`, Clippy,
   `cargo test --all-targets` (404 testes) e `cargo build --locked` passaram.
-- Pré-release `v0.1.0-test.8` em preparação com pacote Arch `0.1.0-9`.
+- Pré-release [`v0.1.0-test.8`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.8)
+  publicada com pacote Arch `0.1.0-9`.
 - Validação local em 29/11/2026: `cargo fmt --check`, Clippy,
   `cargo test --all-targets` (374 testes) e `cargo build --locked` passaram.
 - CI passou, incluindo build e testes MSRV com Rust 1.99.0:
