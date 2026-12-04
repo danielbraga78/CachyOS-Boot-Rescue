@@ -110,7 +110,7 @@ See the [privilege model](Docs/architecture/PRIVILEGE_MODEL.md), [destructive-op
 
 ## Contributing
 
-Human contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening an issue or pull request. Please use synthetic fixtures or disposable virtual machines for tests; never use real disks or a production boot setup as a test environment.
+Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening an issue or pull request. Please use synthetic fixtures or disposable virtual machines for tests; never use real disks or a production boot setup as a test environment.
 
 Have a question or idea? Start a [Discussion](https://github.com/danielbraga78/CachyOS-Boot-Rescue/discussions). Report reproducible defects through [Issues](https://github.com/danielbraga78/CachyOS-Boot-Rescue/issues).
 
@@ -178,6 +178,6 @@ Consulte o [modelo de privilégios](Docs/architecture/PRIVILEGE_MODEL.md), a [po
 
 ## Contribuições
 
-Contribuições humanas são bem-vindas. Leia [`CONTRIBUTING.md`](CONTRIBUTING.md) antes de abrir uma issue ou pull request. Use fixtures sintéticas ou VMs descartáveis; nunca teste em discos reais ou em uma instalação de produção.
+Contribuições são bem-vindas. Leia [`CONTRIBUTING.md`](CONTRIBUTING.md) antes de abrir uma issue ou pull request. Use fixtures sintéticas ou VMs descartáveis; nunca teste em discos reais ou em uma instalação de produção.
 
 Dúvidas e ideias: [discussões](https://github.com/danielbraga78/CachyOS-Boot-Rescue/discussions). Problemas reproduzíveis: [issues](https://github.com/danielbraga78/CachyOS-Boot-Rescue/issues).
