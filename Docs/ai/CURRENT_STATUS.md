@@ -1,6 +1,6 @@
 # Status atual
 
-**Atualizado:** 29/11/2026
+**Atualizado:** 04/12/2026
 **Fonte única do status do projeto.**
 
 ## Estado e foco
@@ -92,6 +92,9 @@ cenários sem evidência como `untested`.
 
 ## Validação mais recente
 
+- Validação local em 04/12/2026: `cargo fmt --check`, Clippy,
+  `cargo test --all-targets` (404 testes) e `cargo build --locked` passaram.
+- Pré-release `v0.1.0-test.8` em preparação com pacote Arch `0.1.0-9`.
 - Validação local em 29/11/2026: `cargo fmt --check`, Clippy,
   `cargo test --all-targets` (374 testes) e `cargo build --locked` passaram.
 - CI passou, incluindo build e testes MSRV com Rust 1.99.0:

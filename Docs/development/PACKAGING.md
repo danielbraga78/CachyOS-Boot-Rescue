@@ -2,12 +2,12 @@
 
 ## Estado atual
 
-- Pacote: `cachyos-boot-rescue` `0.1.0-8`, arquitetura `x86_64`.
-- Pré-release: [`v0.1.0-test.7`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.7).
-- Fonte imutável: `source-v0.1.0-test.7.1`, SHA-256
-  `dabb6d2c32829e7d2f95bcec5f86a1a260f29bde1b1a3be780105b5fb2da14da`.
-- SHA-256 do pacote publicado:
-  `958a12f6862a6a0ab9bf3b03318df3b4658328166c2da5e013e718b44a0d0e72`.
+- Pacote: `cachyos-boot-rescue` `0.1.0-9`, arquitetura `x86_64`.
+- Pré-release: [`v0.1.0-test.8`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.8).
+- Fonte imutável: `source-v0.1.0-test.8.1`, SHA-256
+  `70732604223d4423a000ef2d429c5710519d1e49f2953e694c6bb73bd67a2c01`.
+- SHA-256 do pacote local candidato:
+  `d722c87968af3fb9361202451b6674f916996232c649a32b00c9afc8fa4bc098`.
 
 ## Build e verificações
 
@@ -25,8 +25,7 @@ formatação, Clippy, testes, build, `makepkg`, `namcap` e checksums.
 
 ## Conteúdo e efeitos
 
-- Binário em `/usr/bin/cachyos-boot-rescue`; licenças e documentação em
-  `/usr/share/`.
+- Binário em `/usr/bin/cachyos-boot-rescue`; licenças em `/usr/share/licenses/`.
 - `gcc-libs` é dependência obrigatória; `grub`, `limine`, `mkinitcpio` e
   `efibootmgr` são opcionais.
 - `/var/lib/cachyos-boot-rescue/` e `/var/log/cachyos-boot-rescue/` são

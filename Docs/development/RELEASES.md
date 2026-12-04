@@ -12,6 +12,20 @@
 
 ## Release atual
 
+### Candidato de pré-release `v0.1.0-test.8`
+
+- [x] Configuração explícita de montagem adicionada antes da revisão do plano.
+- [x] Planos de montagem Btrfs e seleção de ESP/subvolume incorporados.
+- [x] Logging de encerramento da sessão adicionado.
+- [x] Preferências persistentes adicionadas em `Docs/ai/PROJECT_PREFERENCES.md`.
+- [x] Validação Rust local passou com 404 testes.
+- [x] Tag-fonte imutável `source-v0.1.0-test.8.1`; SHA-256 do arquivo-fonte
+  `70732604223d4423a000ef2d429c5710519d1e49f2953e694c6bb73bd67a2c01`.
+- [x] Pacote local Arch `0.1.0-9` gerado; SHA-256
+  `d722c87968af3fb9361202451b6674f916996232c649a32b00c9afc8fa4bc098`.
+- [ ] Workflow e assets ainda pendentes de publicação.
+- [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendente.
+
 [`v0.1.0-test.7`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.7)
 publica `cachyos-boot-rescue-0.1.0-8-x86_64.pkg.tar.zst`.
 

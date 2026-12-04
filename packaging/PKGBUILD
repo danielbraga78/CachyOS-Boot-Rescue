@@ -1,7 +1,7 @@
 # Maintainer: Daniel Braga <danielbragaalves0@gmail.com>
 pkgname=cachyos-boot-rescue
 pkgver=0.1.0
-pkgrel=8
+pkgrel=9
 epoch=
 pkgdesc="Read-first Linux boot diagnosis and recovery planning for CachyOS and Arch Linux"
 arch=('x86_64')
@@ -23,26 +23,25 @@ backup=()
 options=('!debug')
 install=
 # Source is an immutable GitHub tag archive, verified by sha256 below.
-source=("$pkgname-$pkgver.tar.gz::https://github.com/danielbraga78/CachyOS-Boot-Rescue/archive/refs/tags/source-v$pkgver-test.7.1.tar.gz")
+source=("$pkgname-$pkgver.tar.gz::https://github.com/danielbraga78/CachyOS-Boot-Rescue/archive/refs/tags/source-v$pkgver-test.8.1.tar.gz")
 noextract=()
-sha256sums=('dabb6d2c32829e7d2f95bcec5f86a1a260f29bde1b1a3be780105b5fb2da14da')
+sha256sums=('70732604223d4423a000ef2d429c5710519d1e49f2953e694c6bb73bd67a2c01')
 sha512sums=()
 
 validpgpkeys=()
 
 build() {
-  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.7.1/cachyos-boot-rescue"
+  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.8.1/cachyos-boot-rescue"
   cargo build --release --locked
 }
 
 check() {
-  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.7.1/cachyos-boot-rescue"
+  cd "$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.8.1/cachyos-boot-rescue"
   cargo test --all-targets --locked
 }
 
 package() {
-  local crate_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.7.1/cachyos-boot-rescue"
-  local root_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.7.1"
+  local crate_dir="$srcdir/CachyOS-Boot-Rescue-source-v$pkgver-test.8.1/cachyos-boot-rescue"
 
   # Binary in the standard executable path.
   install -Dm755 "$crate_dir/target/release/cachyos-boot-rescue" \
@@ -53,14 +52,6 @@ package() {
     "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
   install -Dm644 "$crate_dir/LICENSE-APACHE" \
     "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
-
-  # Documentation (lives at the repository root, outside the crate subdir).
-  install -Dm644 "$root_dir/README.md" \
-    "$pkgdir/usr/share/doc/$pkgname/README.md"
-  install -Dm644 "$root_dir/README.pt-BR.md" \
-    "$pkgdir/usr/share/doc/$pkgname/README.pt-BR.md"
-  install -Dm644 "$root_dir/CONTRIBUTING.md" \
-    "$pkgdir/usr/share/doc/$pkgname/CONTRIBUTING.md"
 
   # Runtime data directory. No files are created at install time.
   install -dm755 "$pkgdir/var/lib/$pkgname"
