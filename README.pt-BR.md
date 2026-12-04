@@ -72,6 +72,6 @@ Consulte o [modelo de privilégios](Docs/architecture/PRIVILEGE_MODEL.md), a [po
 
 ## Contribuições
 
-Contribuições humanas são bem-vindas. Leia [`CONTRIBUTING.md`](CONTRIBUTING.md) antes de abrir uma issue ou pull request. Use fixtures sintéticas ou VMs descartáveis; nunca teste em discos reais ou em uma instalação de produção.
+Contribuições são bem-vindas. Leia [`CONTRIBUTING.md`](CONTRIBUTING.md) antes de abrir uma issue ou pull request. Use fixtures sintéticas ou VMs descartáveis; nunca teste em discos reais ou em uma instalação de produção.
 
 Dúvidas e ideias: [discussões](https://github.com/danielbraga78/CachyOS-Boot-Rescue/discussions). Problemas reproduzíveis: [issues](https://github.com/danielbraga78/CachyOS-Boot-Rescue/issues).
