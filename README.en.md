@@ -52,14 +52,14 @@ Further development checks are listed in [`AGENTS.md`](AGENTS.md).
 
 The test candidate is distributed as an Arch Linux package (`.pkg.tar.zst`), installable with `pacman -U`. It is a pre-release for disposable VM testing, not a stable release. Installing or removing the package does not modify disks, EFI, NVRAM, or perform boot repairs.
 
-Download the package and verify its checksums from the [v0.1.0-test.5 GitHub pre-release](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.5).
+Download package `0.1.0-10` and verify its checksums from the [v0.1.0-test.9 GitHub pre-release](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.9).
 
 ```bash
 # Install
-sudo pacman -U cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst
+sudo pacman -U cachyos-boot-rescue-0.1.0-10-x86_64.pkg.tar.zst
 
 # Upgrade
-sudo pacman -U cachyos-boot-rescue-0.1.0-6-x86_64.pkg.tar.zst
+sudo pacman -U cachyos-boot-rescue-0.1.0-10-x86_64.pkg.tar.zst
 
 # Remove
 sudo pacman -R cachyos-boot-rescue

@@ -109,8 +109,10 @@ O plano ativo de refinamento da TUI está em
     limpos.
 
 A pré-release atual é
-[`v0.1.0-test.7`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.7),
-pacote Arch `cachyos-boot-rescue-0.1.0-8-x86_64.pkg.tar.zst`.
+[`v0.1.0-test.9`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.9),
+pacote Arch `cachyos-boot-rescue-0.1.0-10-x86_64.pkg.tar.zst`. Não há mudanças
+funcionais em relação à `v0.1.0-test.8`; a nova publicação atualiza o
+empacotamento de teste.
 
 ## Pendências e limites técnicos
 
@@ -138,6 +140,12 @@ cenários sem evidência como `untested`.
   `cargo build --locked` passaram. Diff das Fases 1–5 do plano de
   chroot/recuperação mais a rodada de revisão pendente de revisão humana
   (nada commitado).
+- Pré-release [`v0.1.0-test.9`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.9)
+  publicada com pacote Arch `0.1.0-10`; workflow
+  [47582971308](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47582971308)
+  passou. SHA-256 do pacote publicado:
+  `2b974623eed59b44eff7bcf9f8381199360eb07260f256437c72828641f40d13`;
+  checksums SHA-256/SHA-512 foram baixados e verificados.
 - Validação local em 05/12/2026 (pré-rodada de revisão): `cargo fmt --check`,
   Clippy (`-D warnings`), `cargo test --all-targets` (664 testes) e
   `cargo build --locked` passaram; **MSRV Rust 1.99.0** local: build e 664

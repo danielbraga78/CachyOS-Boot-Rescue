@@ -12,8 +12,10 @@
 
 ## Release atual
 
-### Candidato de pré-release `v0.1.0-test.9`
+### Pré-release publicada `v0.1.0-test.9`
 
+- [x] Reempacotamento do código de aplicação de `test.8`, sem mudanças
+  funcionais, com `pkgrel` atualizado para `10`.
 - [x] Tag-fonte imutável `source-v0.1.0-test.9.1`; SHA-256 do arquivo-fonte
   `4052a2f7c7f1518871e0951b2e63cd44960b0a4b6bc881ac27bd426e0bfa6c51`.
 - [x] Validação Rust local: `cargo fmt --check`, Clippy com `-D warnings`,
@@ -22,7 +24,12 @@
   `cf0200668779320629ea3ac67f77211dd694104cc112f51be0edb640671e9f92`.
 - [x] `namcap` sem erros; somente os avisos conhecidos de diretórios vazios e
   dependências implicitamente satisfeitas.
-- [ ] Workflow de release e publicação dos assets pendentes.
+- [x] Workflow [47582971308](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47582971308)
+  passou integralmente.
+- [x] Pré-release publicada com pacote e checksums SHA-256/SHA-512; ambos
+  foram baixados e verificados.
+- [x] SHA-256 do pacote publicado:
+  `2b974623eed59b44eff7bcf9f8381199360eb07260f256437c72828641f40d13`.
 - [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendente.
 
 ### Candidato de pré-release `v0.1.0-test.8`

@@ -29,7 +29,7 @@ uma release estável. Isso não significa que todos os layouts e reparos foram v
 - Execução de reparos GRUB/Limine e boot real **não foram testados** em VM UEFI descartável nem em hardware físico.
 - Testes de imagens de filesystem com loop devices e mounts privilegiados **não foram executados**.
 - Algumas combinações de planos de reparo ainda têm limitações; consulte o [status atual](Docs/ai/CURRENT_STATUS.md) e a [matriz de compatibilidade](Docs/testing/HARDWARE_MATRIX.md).
-- A pré-release [`v0.1.0-test.5`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.5) inclui o pacote Arch `0.1.0-6`. Não use o projeto como único recurso de recuperação de sistemas importantes.
+- A pré-release [`v0.1.0-test.9`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.9) inclui o pacote Arch `0.1.0-10`, sem mudanças funcionais em relação à `test.8`. Não use o projeto como único recurso de recuperação de sistemas importantes.
 
 ## Compilar e consultar
 
