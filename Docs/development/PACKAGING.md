@@ -2,14 +2,13 @@
 
 ## Estado atual
 
-- Pacote: `cachyos-boot-rescue` `0.1.0-9`, arquitetura `x86_64`.
-- Pré-release: [`v0.1.0-test.8`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.8).
-- Fonte imutável: `source-v0.1.0-test.8.1`, SHA-256
-  `70732604223d4423a000ef2d429c5710519d1e49f2953e694c6bb73bd67a2c01`.
+- Pacote candidato: `cachyos-boot-rescue` `0.1.0-10`, arquitetura `x86_64`.
+- Pré-release candidata: [`v0.1.0-test.9`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.9).
+- Fonte imutável: `source-v0.1.0-test.9.1`, SHA-256
+  `4052a2f7c7f1518871e0951b2e63cd44960b0a4b6bc881ac27bd426e0bfa6c51`.
 - SHA-256 do pacote local candidato:
-  `d722c87968af3fb9361202451b6674f916996232c649a32b00c9afc8fa4bc098`.
-- SHA-256 do pacote publicado:
-  `831a586ef049ce50ffbd60c992f47ef7c357bd6ee6d7e0db4850e2bbe7bff0f5`.
+  `cf0200668779320629ea3ac67f77211dd694104cc112f51be0edb640671e9f92`.
+- O workflow da release e os checksums do pacote publicado ainda estão pendentes.
 
 ## Build e verificações
 

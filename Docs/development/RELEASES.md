@@ -12,6 +12,19 @@
 
 ## Release atual
 
+### Candidato de pré-release `v0.1.0-test.9`
+
+- [x] Tag-fonte imutável `source-v0.1.0-test.9.1`; SHA-256 do arquivo-fonte
+  `4052a2f7c7f1518871e0951b2e63cd44960b0a4b6bc881ac27bd426e0bfa6c51`.
+- [x] Validação Rust local: `cargo fmt --check`, Clippy com `-D warnings`,
+  `cargo test --all-targets` (676 testes) e `cargo build --locked`.
+- [x] Pacote Arch `0.1.0-10` construído a partir da tag-fonte; SHA-256 local
+  `cf0200668779320629ea3ac67f77211dd694104cc112f51be0edb640671e9f92`.
+- [x] `namcap` sem erros; somente os avisos conhecidos de diretórios vazios e
+  dependências implicitamente satisfeitas.
+- [ ] Workflow de release e publicação dos assets pendentes.
+- [ ] Validação de instalação em rootfs descartável e VM UEFI ainda pendente.
+
 ### Candidato de pré-release `v0.1.0-test.8`
 
 - [x] Configuração explícita de montagem adicionada antes da revisão do plano.
