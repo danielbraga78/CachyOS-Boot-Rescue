@@ -72,6 +72,53 @@ Verifica ferramentas essenciais **sem preparar chroot completo**:
 - `mkinitcpio`, `dracut`
 - Retorna `ChrootValidation` com flags por ferramenta
 
+## Ciclo de Vida no Aplicativo (TaskManager)
+
+O `runtime::TaskManager` orquestra o ciclo de vida do chroot no app, com as
+garantias abaixo (plano `Docs/planning/CHROOT_RECOVERY_FLOW_REFINEMENT.md`,
+Fases 2–4):
+
+- **Geração de ciclo**: cada task de chroot criada (após montagem ou por
+  reentrada) recebe uma geração crescente, carimbada em `ChrootPrepared` e
+  `ChrootCleanedUp`. O runtime anuncia o início com `ChrootCycleStarted`;
+  o reducer adota a geração e ignora eventos de gerações antigas — a limpeza
+  atrasada do ciclo encerrado nunca move a UI. Tasks avulsas (fora do
+  `TaskManager`, uso em testes) carregam a geração sentinela
+  `STANDALONE_CHROOT_GENERATION` (`u64::MAX`), que nunca coincide com um
+  ciclo adotado pela UI.
+- **Ciclo vivo vs. canal fechado**: a guarda de ciclo vivo considera o canal
+  de comando vivo apenas enquanto o receiver existir. Quando a task termina
+  por conta própria (por exemplo, falha de preparação), o receiver é
+  descartado, o canal fica fechado e a reentrada prossegue — em vez de ser
+  recusada com "Já existe um chroot ativo".
+- **Troca de task** (`replace_chroot_task`): registrar uma task nova aborta e
+  aguarda a anterior, garantindo a invariante de ciclo único — a limpeza de
+  uma task antiga não desmonta os pseudo-fs do ciclo novo.
+- **Reentrada (`ReenterChroot`)**: a tecla `c` na revisão do plano só é
+  oferecida quando o plano exibido corresponde ao plano efetivamente
+  montado (`SharedData::chroot_reentry_available()`); o runtime valida a
+  identidade (`MountPlan::fingerprint`) e a ausência de ciclo vivo antes de
+  reabrir. Recusas (sem plano, plano divergente, ciclo vivo) chegam como
+  `ChrootReentryRejected` com o motivo preservado em `SharedData.last_error`
+  e apresentado inline na revisão de montagem.
+- **Sem transição otimista**: a UI só vai para `ChrootActive` após a
+  confirmação do runtime (`ChrootCycleStarted`); falhas de limpeza do ciclo
+  atual são preservadas, não descartadas.
+- **Reparo**: `RunRepair` recusado (chroot não preparado, conflito, alvo
+  inválido ou divergente do montado) emite `RepairBlocked` com instrução
+  explícita de volta à montagem/reentrada, preservando o diagnóstico em
+  curso. O reparo jamais opera sobre alvo diferente do plano montado
+  (`validate_candidate_matches_executed`) e mantém backup, revisão/confirmação
+  explícita, execução transacional, pós-validação e rollback.
+- **Montagem real verificada** (`MountProbe`): a identidade do plano confirma
+  o QUE foi montado; uma sonda (`findmnt` em produção, injetável em testes)
+  confirma que a raiz AINDA ESTÁ montada antes de reabrir o chroot ou
+  preparar/executar o diagnóstico de reparo — desmontagem externa recusa a
+  operação com instrução de remontar.
+- **Fronteira de teste**: a execução da task de chroot é injetável
+  (`ChrootTaskRunner`); os testes do TaskManager usam um simulador de ciclo
+  de vida e não executam `findmnt`, `mount` ou chroot reais.
+
 ## Fluxo de Uso
 
 ```rust
@@ -133,6 +180,11 @@ Todos os testes usam:
 - **Não executam chroot real**
 - Validação verifica existência de arquivos no filesystem target
 - `ChrootCommandResult` testado para estrutura
+- Os testes do TaskManager (runtime) usam a fronteira injetável
+  `ChrootTaskRunner` com simulador de ciclo de vida; o teste de estrutura da
+  task real (`operations_chroot_tests`) usa tempdir e depende de falha sem
+  privilégios — executá-lo como root cria e desmonta bind mounts reais
+  dentro do tempdir
 
 ## Limitações Conhecidas
 

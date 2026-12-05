@@ -72,6 +72,26 @@ pub struct SharedData {
     pub discovery_report: Option<DiscoveryReport>,
     /// Plano de montagem.
     pub mount_plan: Option<MountPlan>,
+    /// Identidade (fingerprint) do plano EFETIVAMENTE montado pelo runtime.
+    ///
+    /// Distingue o alvo real do plano apenas construído/exibido
+    /// (`mount_plan`): definido quando uma montagem conclui com sucesso,
+    /// limpo quando a montagem falha. A tecla de reentrada no chroot só é
+    /// oferecida quando o plano exibido corresponde a este valor.
+    pub executed_plan_fingerprint: Option<u64>,
+    /// Geração do ciclo de vida de chroot atualmente adotado pela UI.
+    ///
+    /// O runtime identifica cada task de chroot com uma geração crescente;
+    /// eventos (`ChrootPrepared`, `ChrootCleanedUp`) carregam a geração do
+    /// ciclo que os produziu. Eventos de gerações anteriores são obsoletos.
+    pub chroot_generation: u64,
+    /// Reentrada no chroot solicitada e ainda não confirmada pelo runtime.
+    ///
+    /// Marcada ao aplicar `ReenterChroot` e limpa quando o novo ciclo é
+    /// anunciado (`ChrootCycleStarted`), a reentrada é recusada
+    /// (`ChrootReentryRejected`) ou o ciclo atual é limpo. Enquanto ativa,
+    /// eventos de limpeza do ciclo antigo são obsoletos e ignorados.
+    pub chroot_reentry_pending: bool,
     /// Sessão de montagem ativa.
     pub mount_session: Option<MountSession>,
     /// Gerenciador de chroot (propriedade única).
@@ -99,6 +119,31 @@ pub struct SharedData {
     pub last_error: Option<Error>,
     /// Resultado da última exportação, exibido na tela de logs.
     pub export_status: Option<ExportStatus>,
+    /// Motivo pelo qual o reparo está indisponível no momento do pedido.
+    ///
+    /// Definido quando `RunRepair` é recusado pelo runtime (ex.: chroot não
+    /// preparado) e apresentado inline na tela de diagnóstico, preservando o
+    /// diagnóstico e o contexto do usuário. Limpo em nova tentativa de reparo
+    /// e quando um novo ciclo de chroot é confirmado.
+    pub repair_block_reason: Option<String>,
+}
+
+impl SharedData {
+    /// A reentrada no chroot está disponível: há plano efetivamente montado,
+    /// o plano exibido corresponde a ele e nenhuma reentrada está em andamento.
+    ///
+    /// Fonte única do predicado — usada pela tecla `c` na revisão de montagem
+    /// e pelo rodapé contextual, garantindo que o que é oferecido é o que o
+    /// runtime aceita.
+    pub fn chroot_reentry_available(&self) -> bool {
+        if self.chroot_reentry_pending {
+            return false;
+        }
+        match (&self.mount_plan, self.executed_plan_fingerprint) {
+            (Some(plan), Some(executed)) => plan.fingerprint() == executed,
+            _ => false,
+        }
+    }
 }
 
 /// Estado de uma operação em andamento.

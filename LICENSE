@@ -1,0 +1,7 @@
+CachyOS Boot Rescue is dual-licensed. You may choose either:
+
+- MIT License: `cachyos-boot-rescue/LICENSE-MIT`
+- Apache License, Version 2.0: `cachyos-boot-rescue/LICENSE-APACHE`
+
+The complete license texts are kept with the Rust crate and are also installed
+by the Arch package.

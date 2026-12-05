@@ -135,11 +135,11 @@ pub mod default_bindings {
         vec![
             KeyBinding {
                 key: "↑/↓".into(),
-                description: "Selecionar ESP".into(),
+                description: "Selecionar ESP (UEFI)".into(),
             },
             KeyBinding {
                 key: "Enter".into(),
-                description: "Confirmar/continuar".into(),
+                description: "Confirmar raiz e continuar".into(),
             },
             KeyBinding {
                 key: "Y/N".into(),
@@ -151,7 +151,7 @@ pub mod default_bindings {
             },
             KeyBinding {
                 key: "Esc".into(),
-                description: "Voltar".into(),
+                description: "Voltar para trocar alvo".into(),
             },
         ]
     }
@@ -181,8 +181,8 @@ pub mod default_bindings {
         ]
     }
 
-    pub fn mount_review() -> Vec<KeyBinding> {
-        vec![
+    pub fn mount_review(chroot_reentry_available: bool) -> Vec<KeyBinding> {
+        let mut bindings = vec![
             KeyBinding {
                 key: "↑/↓".into(),
                 description: "Navegar entradas".into(),
@@ -191,15 +191,24 @@ pub mod default_bindings {
                 key: "y".into(),
                 description: "Confirmar montagem".into(),
             },
-            KeyBinding {
-                key: "r".into(),
-                description: "Refazer descoberta".into(),
-            },
-            KeyBinding {
-                key: "Esc".into(),
-                description: "Voltar".into(),
-            },
-        ]
+        ];
+        // Fase 4: 'c' só é oferecido quando a reentrada está realmente
+        // disponível (mesmo predicado da tecla).
+        if chroot_reentry_available {
+            bindings.push(KeyBinding {
+                key: "c".into(),
+                description: "Entrar no chroot (plano existente)".into(),
+            });
+        }
+        bindings.push(KeyBinding {
+            key: "r".into(),
+            description: "Refazer descoberta".into(),
+        });
+        bindings.push(KeyBinding {
+            key: "Esc".into(),
+            description: "Voltar".into(),
+        });
+        bindings
     }
 
     pub fn transaction_review() -> Vec<KeyBinding> {

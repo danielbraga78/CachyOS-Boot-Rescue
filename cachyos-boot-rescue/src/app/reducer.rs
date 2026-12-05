@@ -66,6 +66,10 @@ pub fn apply_transaction_review_command(model: &mut AppModel, command: &AppComma
                 model.shared.repair_plan = None;
                 model.shared.confirmed_repair_plan = None;
                 model.shared.repair_confirmation_fingerprint = None;
+                // O aviso de reparo indisponível é estado da tela de
+                // diagnóstico: retornar a ela não pode ressuscitar um motivo
+                // antigo de bloqueio.
+                model.shared.repair_block_reason = None;
             } else {
                 return false;
             }
@@ -119,10 +123,24 @@ pub fn reduce(model: AppModel, event: AppEvent) -> (AppModel, Vec<AppCommand>) {
         }
         AppEvent::MountCompleted(Ok(session)) => {
             model.shared.mount_session = Some(session);
+            // Neste momento shared.mount_plan é exatamente o plano que o
+            // usuário confirmou e o runtime montou: registra sua identidade
+            // como o alvo efetivamente montado.
+            model.shared.executed_plan_fingerprint = model
+                .shared
+                .mount_plan
+                .as_ref()
+                .map(crate::storage::MountPlan::fingerprint);
+            // Montagem bem-sucedida é ponto de recuperação: falha anterior
+            // deixa de valer.
+            model.shared.last_error = None;
             model.state = AppState::ChrootActive;
             model.operation = OperationState::Idle;
         }
         AppEvent::MountCompleted(Err(e)) => {
+            // Montagem falhou: nenhum alvo foi executado (o runtime limpa o
+            // plano ativo ao iniciar a montagem).
+            model.shared.executed_plan_fingerprint = None;
             model.state = AppState::Error {
                 message: e.to_string(),
             };
@@ -152,19 +170,76 @@ pub fn reduce(model: AppModel, event: AppEvent) -> (AppModel, Vec<AppCommand>) {
             model.operation = OperationState::Idle;
             // Mantém ChrootActive
         }
-        AppEvent::ChrootPrepared(Ok(_)) => {
+        AppEvent::ChrootCycleStarted { generation } => {
+            // O runtime confirmou o início de um novo ciclo de chroot: a UI
+            // adota a geração e passa a correlacionar os eventos seguintes.
+            // Recuperação bem-sucedida: falhas anteriores de reentrada e o
+            // motivo de bloqueio de reparo deixam de valer.
+            model.shared.chroot_generation = generation;
+            model.shared.chroot_reentry_pending = false;
+            model.shared.last_error = None;
+            model.shared.repair_block_reason = None;
+            model.state = AppState::ChrootActive;
             model.operation = OperationState::Idle;
-            // Mantém ChrootActive
         }
-        AppEvent::ChrootPrepared(Err(e)) => {
-            model.state = AppState::Error {
-                message: e.to_string(),
-            };
-            model.operation = OperationState::Idle;
+        AppEvent::ChrootPrepared { generation, result } => {
+            if generation != model.shared.chroot_generation {
+                // Resultado de um ciclo antigo: obsoleto, ignorado.
+                model.operation = OperationState::Idle;
+            } else {
+                match result {
+                    Ok(()) => {
+                        model.operation = OperationState::Idle;
+                        // Mantém ChrootActive
+                    }
+                    Err(e) => {
+                        model.state = AppState::Error {
+                            message: e.to_string(),
+                        };
+                        model.operation = OperationState::Idle;
+                    }
+                }
+            }
         }
-        AppEvent::ChrootCleanedUp(_) => {
-            // Limpeza feita, volta para MountReview
+        AppEvent::ChrootCleanedUp { generation, result } => {
+            let is_current = generation == model.shared.chroot_generation;
+            // Enquanto uma reentrada está pendente, a limpeza do ciclo atual
+            // é o encerramento do ciclo antigo: obsoleta, não transiciona.
+            let stale_outgoing = model.shared.chroot_reentry_pending && is_current;
+            if stale_outgoing || !is_current {
+                // Evento obsoleto: ignorado sem transição de UI. A falha de
+                // limpeza do ciclo antigo (pseudo-fs não desmontado) não pode
+                // ser descartada — preservada para apresentação.
+                if let Err(e) = result {
+                    model.shared.last_error = Some(e);
+                }
+                model.operation = OperationState::Idle;
+            } else {
+                // Limpeza do ciclo atual concluída, volta para MountReview.
+                model.shared.chroot_reentry_pending = false;
+                // Falha de limpeza (pseudo-fs não desmontado) não pode ser
+                // descartada: preservada para apresentação na tela.
+                if let Err(e) = result {
+                    model.shared.last_error = Some(e);
+                }
+                model.state = AppState::MountReview;
+                model.operation = OperationState::Idle;
+            }
+        }
+        AppEvent::ChrootReentryRejected { reason } => {
+            // A reentrada solicitada foi recusada antes de criar task: cancela
+            // a expectativa de novo ciclo, volta ao ponto da solicitação e
+            // preserva o motivo para apresentação inline na tela.
+            model.shared.chroot_reentry_pending = false;
+            model.shared.last_error = Some(crate::error::Error::invalid_state(reason, None));
             model.state = AppState::MountReview;
+            model.operation = OperationState::Idle;
+        }
+        AppEvent::RepairBlocked { reason } => {
+            // O reparo não começou: o diagnóstico em curso é preservado e o
+            // motivo fica visível na própria tela de diagnóstico, com o
+            // caminho de volta à montagem/reentrada.
+            model.shared.repair_block_reason = Some(reason);
             model.operation = OperationState::Idle;
         }
         AppEvent::ReportExported(result) => {

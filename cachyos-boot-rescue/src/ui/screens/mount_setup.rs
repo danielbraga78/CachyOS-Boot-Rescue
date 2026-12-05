@@ -179,13 +179,14 @@ impl Screen for MountSetupScreen {
 
         let mut lines = match self.step {
             SetupStep::ConfirmRoot => vec![
+                Line::from("Alvo selecionado (na tela Selecionar Instalação):"),
                 Line::from(format!(
-                    "Confirme a partição raiz: {} ({:?})",
+                    "  {} ({:?})",
                     candidate.root_device.path.display(),
                     candidate.root_filesystem.fstype
                 )),
                 Line::from(format!(
-                    "UUID: {} | PARTUUID: {}",
+                    "  UUID: {} | PARTUUID: {}",
                     candidate
                         .root_device
                         .uuid
@@ -197,7 +198,9 @@ impl Screen for MountSetupScreen {
                         .as_deref()
                         .unwrap_or("indisponível")
                 )),
-                Line::from("Enter confirma a raiz selecionada."),
+                Line::from(""),
+                Line::from("Enter confirma este alvo e passa para a seleção da ESP."),
+                Line::from("Esc volta à seleção de instalação para trocar o alvo."),
             ],
             SetupStep::ConfirmFirmware => vec![
                 Line::from("Não foi possível determinar o modo de firmware do live USB."),
@@ -873,6 +876,79 @@ mod tests {
                 .as_deref()
                 .unwrap()
                 .contains("Falha ao descobrir")
+        );
+    }
+
+    fn render_mount_setup(app: &AppModel, screen: &mut MountSetupScreen) -> String {
+        let backend = ratatui::backend::TestBackend::new(120, 30);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| crate::ui::draw_main_layout(frame, app, screen))
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<Vec<_>>()
+            .join("")
+    }
+
+    #[test]
+    fn confirm_root_shows_explicit_target_and_valid_keys() {
+        let app = setup_app(FilesystemType::Ext4);
+        let mut screen = MountSetupScreen::new();
+
+        // Estamos em ConfirmRoot por padrão.
+        assert_eq!(screen.step, SetupStep::ConfirmRoot);
+
+        // Fase 5: a tela renderiza e mostra o alvo escolhido na tela de
+        // seleção, sem ambiguidade, e as teclas disponíveis neste passo.
+        let content = render_mount_setup(&app, &mut screen);
+        assert!(
+            content.contains("Alvo selecionado"),
+            "deve identificar de onde vem o alvo; conteúdo: {content}"
+        );
+        assert!(
+            content.contains("/dev/sda2"),
+            "deve exibir a partição raiz do alvo; conteúdo: {content}"
+        );
+        assert!(
+            content.contains("Enter confirma este alvo"),
+            "deve explicar o que Enter faz neste passo; conteúdo: {content}"
+        );
+        assert!(
+            content.contains("Esc volta à seleção de instalação"),
+            "deve explicar como trocar o alvo; conteúdo: {content}"
+        );
+
+        // Enter deve avançar para SelectEsp (UEFI).
+        let command = screen.handle_input(KeyEvent::from(KeyCode::Enter), &app);
+        assert!(command.is_none());
+        assert_eq!(screen.step, SetupStep::SelectEsp);
+
+        // Volta para ConfirmRoot via Esc e verifica que Esc cancela.
+        screen.step = SetupStep::ConfirmRoot;
+        let command = screen.handle_input(KeyEvent::from(KeyCode::Esc), &app);
+        assert!(matches!(command, Some(AppCommand::CancelMountSetup)));
+    }
+
+    #[test]
+    fn confirm_root_does_not_change_target_on_enter() {
+        let app = setup_app(FilesystemType::Ext4);
+        let mut screen = MountSetupScreen::new();
+
+        // O candidato alvo é fixo (idx 0); Enter apenas confirma, não altera.
+        let candidate_before = screen.selected_candidate(&app).unwrap();
+        let _ = screen.handle_input(KeyEvent::from(KeyCode::Enter), &app);
+        let candidate_after = screen.selected_candidate(&app);
+        // Após sair de ConfirmRoot, selected_candidate ainda retorna o mesmo
+        // candidato pois selected_install não mudou.
+        assert!(candidate_after.is_some());
+        assert_eq!(
+            candidate_before.root_device.path,
+            candidate_after.unwrap().root_device.path
         );
     }
 }

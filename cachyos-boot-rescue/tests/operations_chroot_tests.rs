@@ -24,10 +24,10 @@ async fn test_chroot_task_structure() {
     let evt = tokio::time::timeout(std::time::Duration::from_secs(5), evt_rx.recv()).await;
     // Task may fail to prepare (no root), but should handle quit gracefully
     match evt {
-        Ok(Some(AppEvent::ChrootPrepared(Err(_)))) => {
+        Ok(Some(AppEvent::ChrootPrepared { result: Err(_), .. })) => {
             // Expected - prepare fails without root
         }
-        Ok(Some(AppEvent::ChrootCleanedUp(_))) => {
+        Ok(Some(AppEvent::ChrootCleanedUp { .. })) => {
             // Also acceptable
         }
         Ok(Some(other)) => {
@@ -39,6 +39,39 @@ async fn test_chroot_task_structure() {
         Err(_) => {
             panic!("Timeout waiting for task response");
         }
+    }
+
+    handle.await.unwrap();
+}
+
+#[tokio::test]
+async fn standalone_chroot_task_uses_sentinel_generation() {
+    // Tasks avulsas (fora do TaskManager, uso em testes) usam a geração
+    // sentinela u64::MAX: ciclos reais anunciados à UI começam em 1, de modo
+    // que eventos de uma task avulsa nunca são adotados como ciclo atual.
+    let (evt_tx, mut evt_rx) = event_channel(cachyos_boot_rescue::runtime::EVENT_CHANNEL_BUFFER);
+    let (cmd_tx, cmd_rx) = command_channel(cachyos_boot_rescue::runtime::COMMAND_CHANNEL_BUFFER);
+    drop(cmd_tx); // ninguém enviará comandos a esta task
+
+    let handle = tokio::spawn(run_chroot_task(
+        evt_tx,
+        cmd_rx,
+        std::path::PathBuf::from("/caminho/inexistente-para-teste"),
+    ));
+
+    let evt = tokio::time::timeout(std::time::Duration::from_secs(5), evt_rx.recv()).await;
+    match evt {
+        Ok(Some(AppEvent::ChrootPrepared {
+            generation,
+            result: Err(_),
+        })) => {
+            assert_eq!(
+                generation,
+                u64::MAX,
+                "task avulsa deve carregar a geração sentinela, não uma geração real"
+            );
+        }
+        other => panic!("esperava ChrootPrepared(Err) de task avulsa, obtido: {other:?}"),
     }
 
     handle.await.unwrap();

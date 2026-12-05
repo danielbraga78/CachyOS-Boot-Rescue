@@ -113,6 +113,36 @@ impl Screen for MountReviewScreen {
                     items.push(format!("✗ {}", error));
                 }
             }
+
+            // Divergência entre o plano exibido e o alvo efetivamente montado:
+            // a reentrada no chroot fica indisponível até o novo plano ser
+            // montado e revisado.
+            if app
+                .shared
+                .executed_plan_fingerprint
+                .is_some_and(|executed| plan.fingerprint() != executed)
+            {
+                items.push("".to_string());
+                items.push(
+                    "⚠ Este plano difere do alvo montado. Confirme a montagem (y) para \
+                     atualizar o alvo antes de entrar no chroot."
+                        .to_string(),
+                );
+            }
+        }
+
+        // Fase 4: reentrada em preparação — feedback visível enquanto o
+        // runtime não confirmou o novo ciclo.
+        if app.shared.chroot_reentry_pending {
+            items.push("".to_string());
+            items.push("Reentrando no chroot...".to_string());
+        }
+
+        // Fase 4: falhas de reentrada/limpeza são apresentadas onde o usuário
+        // pode agir, não descartadas em silêncio.
+        if let Some(error) = &app.shared.last_error {
+            items.push("".to_string());
+            items.push(format!("⚠ {}", error));
         }
 
         if items.is_empty() {
@@ -139,6 +169,24 @@ impl Screen for MountReviewScreen {
                     ),
                     confirm_command: Box::new(AppCommand::ExecuteMount { plan }),
                 })
+            }
+            KeyCode::Char('c') => {
+                // Reentra no chroot usando o plano efetivamente montado, sem
+                // remontar. Disponível somente quando o plano exibido
+                // corresponde ao plano executado e nenhuma reentrada está em
+                // preparação — predicado único compartilhado com o rodapé
+                // (SharedData::chroot_reentry_available). O payload carrega a
+                // identidade do plano APRESENTADO (contrato do comando): o
+                // runtime valida contra o plano executado, mantendo a defesa
+                // em profundidade mesmo se o predicado da UI afrouxar.
+                match app.shared.mount_plan.as_ref() {
+                    Some(plan) if app.shared.chroot_reentry_available() => {
+                        Some(AppCommand::ReenterChroot {
+                            presented_plan_fingerprint: plan.fingerprint(),
+                        })
+                    }
+                    _ => None,
+                }
             }
             KeyCode::Char('r') => Some(AppCommand::RunDiscovery),
             KeyCode::Esc => Some(AppCommand::BackToWelcome),
@@ -239,6 +287,194 @@ mod tests {
             screen
                 .handle_input(KeyEvent::from(KeyCode::Char('y')), &app)
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn test_mount_review_c_reenters_chroot_when_plan_exists() {
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        // Plano exibido e plano executado são o mesmo: reentrada permitida.
+        let plan = crate::storage::MountPlan::new();
+        let fingerprint = plan.fingerprint();
+        app.shared.mount_plan = Some(plan);
+        app.shared.executed_plan_fingerprint = Some(fingerprint);
+        let mut screen = MountReviewScreen::new();
+
+        let command = screen
+            .handle_input(KeyEvent::from(KeyCode::Char('c')), &app)
+            .unwrap();
+        assert!(matches!(
+            command,
+            AppCommand::ReenterChroot {
+                presented_plan_fingerprint,
+            } if presented_plan_fingerprint == fingerprint
+        ));
+    }
+
+    #[test]
+    fn test_mount_review_c_without_plan_returns_none() {
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        let mut screen = MountReviewScreen::new();
+
+        assert!(
+            screen
+                .handle_input(KeyEvent::from(KeyCode::Char('c')), &app)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn test_mount_review_c_hidden_when_no_plan_was_executed() {
+        // Plano construído mas nunca montado: sem alvo executado, a tecla 'c'
+        // não pode oferecer reentrada (achado 4, lado da UI).
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        app.shared.mount_plan = Some(crate::storage::MountPlan::new());
+        app.shared.executed_plan_fingerprint = None;
+        let mut screen = MountReviewScreen::new();
+
+        assert!(
+            screen
+                .handle_input(KeyEvent::from(KeyCode::Char('c')), &app)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn test_mount_review_c_hidden_when_presented_plan_differs_from_executed() {
+        // Cenário do achado 1: alvo A montado; plano B reconstruído e exibido.
+        // A tecla 'c' não pode reabrir o chroot do alvo A.
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        let plan_b = {
+            let mut plan = crate::storage::MountPlan::new();
+            plan.entries.push(crate::storage::MountPlanEntry {
+                mount_type: crate::storage::MountType::Root,
+                device_path: std::path::PathBuf::from("/dev/sdb2"),
+                mount_point: std::path::PathBuf::from("/"),
+                fs_type: crate::discovery::types::FilesystemType::Ext4,
+                options: "defaults".to_string(),
+                is_btrfs_subvolume: false,
+                subvolume: None,
+                subvolume_ref: None,
+                status: crate::storage::MountEntryStatus::Planned,
+                source_device: None,
+                fstab_entry: None,
+                dependencies: Vec::new(),
+                error: None,
+            });
+            plan
+        };
+        assert_ne!(plan_b.fingerprint(), 0);
+        app.shared.mount_plan = Some(plan_b);
+        app.shared.executed_plan_fingerprint = Some(0xAC1D0); // identidade do plano A
+        let mut screen = MountReviewScreen::new();
+
+        assert!(
+            screen
+                .handle_input(KeyEvent::from(KeyCode::Char('c')), &app)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn test_mount_review_renders_remount_instruction_when_plan_diverges() {
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        let plan_b = {
+            let mut plan = crate::storage::MountPlan::new();
+            plan.entries.push(crate::storage::MountPlanEntry {
+                mount_type: crate::storage::MountType::Root,
+                device_path: std::path::PathBuf::from("/dev/sdb2"),
+                mount_point: std::path::PathBuf::from("/"),
+                fs_type: crate::discovery::types::FilesystemType::Ext4,
+                options: "defaults".to_string(),
+                is_btrfs_subvolume: false,
+                subvolume: None,
+                subvolume_ref: None,
+                status: crate::storage::MountEntryStatus::Planned,
+                source_device: None,
+                fstab_entry: None,
+                dependencies: Vec::new(),
+                error: None,
+            });
+            plan
+        };
+        app.shared.mount_plan = Some(plan_b);
+        app.shared.executed_plan_fingerprint = Some(0xAC1D0);
+
+        let content = render_to_string(&app, &mut MountReviewScreen::new());
+        assert!(
+            content.contains("difere do alvo montado"),
+            "deve instruir a montar o novo plano antes de reentrar; conteúdo: {content}"
+        );
+    }
+
+    #[test]
+    fn test_mount_review_renders_no_divergence_instruction_when_plans_match() {
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        let plan = crate::storage::MountPlan::new();
+        app.shared.executed_plan_fingerprint = Some(plan.fingerprint());
+        app.shared.mount_plan = Some(plan);
+
+        let content = render_to_string(&app, &mut MountReviewScreen::new());
+        assert!(
+            !content.contains("difere do alvo montado"),
+            "não deve avisar divergência quando o plano exibido é o montado"
+        );
+    }
+
+    #[test]
+    fn test_mount_review_c_hidden_while_reentry_pending() {
+        // Fase 4: enquanto a reentrada está em preparação no runtime, a tecla
+        // não é oferecida novamente (evita pedidos duplicados com recusa
+        // enganosa de "chroot ativo").
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        let plan = crate::storage::MountPlan::new();
+        app.shared.executed_plan_fingerprint = Some(plan.fingerprint());
+        app.shared.mount_plan = Some(plan);
+        app.shared.chroot_reentry_pending = true;
+        let mut screen = MountReviewScreen::new();
+
+        assert!(
+            screen
+                .handle_input(KeyEvent::from(KeyCode::Char('c')), &app)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn test_mount_review_renders_reentering_feedback_when_pending() {
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        app.shared.chroot_reentry_pending = true;
+
+        let content = render_to_string(&app, &mut MountReviewScreen::new());
+        assert!(
+            content.contains("Reentrando no chroot"),
+            "deve dar feedback visível da reentrada em andamento; conteúdo: {content}"
+        );
+    }
+
+    #[test]
+    fn test_mount_review_renders_last_error_inline() {
+        // Fase 4: falha de reentrada/limpeza é apresentada na tela onde o
+        // usuário pode agir, não descartada em silêncio.
+        let mut app = AppModel::default();
+        app.state = AppState::MountReview;
+        app.shared.last_error = Some(crate::error::Error::invalid_state(
+            "Já existe um chroot ativo; saia dele antes de reentrar",
+            None,
+        ));
+
+        let content = render_to_string(&app, &mut MountReviewScreen::new());
+        assert!(
+            content.contains("Já existe um chroot ativo"),
+            "o motivo da falha deve aparecer na revisão de montagem; conteúdo: {content}"
         );
     }
 }

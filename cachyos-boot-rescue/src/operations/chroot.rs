@@ -10,8 +10,24 @@ use std::sync::{
 };
 use tracing::{error, info};
 
+/// Geração sentinela para tasks de chroot avulsas (fora do TaskManager).
+///
+/// Ciclos reais anunciados à UI começam em 1; eventos carimbados com a
+/// sentinela nunca coincidem com um ciclo adotado pelo reducer.
+pub const STANDALONE_CHROOT_GENERATION: u64 = u64::MAX;
+
 pub async fn run_chroot_task(event_tx: EventSender, cmd_rx: CommandReceiver, root_mount: PathBuf) {
-    run_chroot_task_with_readiness(event_tx, cmd_rx, root_mount, None).await;
+    // Ciclo avulso (uso em testes): geração sentinela, sem registro no
+    // TaskManager.
+    run_chroot_task_with_state(
+        event_tx,
+        cmd_rx,
+        root_mount,
+        None,
+        None,
+        STANDALONE_CHROOT_GENERATION,
+    )
+    .await;
 }
 
 pub async fn run_chroot_task_with_readiness(
@@ -20,7 +36,15 @@ pub async fn run_chroot_task_with_readiness(
     root_mount: PathBuf,
     readiness: Option<Arc<AtomicBool>>,
 ) {
-    run_chroot_task_with_state(event_tx, cmd_rx, root_mount, readiness, None).await;
+    run_chroot_task_with_state(
+        event_tx,
+        cmd_rx,
+        root_mount,
+        readiness,
+        None,
+        STANDALONE_CHROOT_GENERATION,
+    )
+    .await;
 }
 
 pub async fn run_chroot_task_with_state(
@@ -29,8 +53,12 @@ pub async fn run_chroot_task_with_state(
     root_mount: PathBuf,
     readiness: Option<Arc<AtomicBool>>,
     command_busy: Option<Arc<AtomicBool>>,
+    generation: u64,
 ) {
-    info!("run_chroot_task started with root_mount: {:?}", root_mount);
+    info!(
+        "run_chroot_task started with root_mount: {:?}, generation: {}",
+        root_mount, generation
+    );
     let mut manager = ChrootManager::new(root_mount);
 
     match manager.prepare() {
@@ -39,7 +67,13 @@ pub async fn run_chroot_task_with_state(
                 readiness.store(true, Ordering::Release);
             }
             info!("Chroot prepared successfully");
-            if let Err(e) = event_tx.send(AppEvent::ChrootPrepared(Ok(()))).await {
+            if let Err(e) = event_tx
+                .send(AppEvent::ChrootPrepared {
+                    generation,
+                    result: Ok(()),
+                })
+                .await
+            {
                 error!("Failed to send ChrootPrepared: {:?}", e);
                 if let Some(readiness) = &readiness {
                     readiness.store(false, Ordering::Release);
@@ -53,9 +87,10 @@ pub async fn run_chroot_task_with_state(
             }
             info!("Chroot prepare failed: {:?}", e);
             let _ = event_tx
-                .send(AppEvent::ChrootPrepared(Err(Error::internal(
-                    e.to_string(),
-                ))))
+                .send(AppEvent::ChrootPrepared {
+                    generation,
+                    result: Err(Error::internal(e.to_string())),
+                })
                 .await;
             return;
         }
@@ -107,9 +142,10 @@ pub async fn run_chroot_task_with_state(
         command_busy.store(false, Ordering::Release);
     }
     if let Err(e) = event_tx
-        .send(AppEvent::ChrootCleanedUp(
-            cleanup_result.map_err(|e| Error::internal(e.to_string())),
-        ))
+        .send(AppEvent::ChrootCleanedUp {
+            generation,
+            result: cleanup_result.map_err(|e| Error::internal(e.to_string())),
+        })
         .await
     {
         error!("Failed to send ChrootCleanedUp: {:?}", e);

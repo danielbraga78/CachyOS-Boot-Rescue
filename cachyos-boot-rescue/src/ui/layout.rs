@@ -132,7 +132,9 @@ fn draw_footer(f: &mut Frame, app: &AppModel, area: Rect) {
         crate::app::AppState::Discovery => default_bindings::discovery(),
         crate::app::AppState::InstallSelect => default_bindings::install_select(),
         crate::app::AppState::MountSetup => default_bindings::mount_setup(),
-        crate::app::AppState::MountReview => default_bindings::mount_review(),
+        crate::app::AppState::MountReview => {
+            default_bindings::mount_review(app.shared.chroot_reentry_available())
+        }
         crate::app::AppState::TransactionReview { .. } => default_bindings::transaction_review(),
         crate::app::AppState::MountProgress { .. } => default_bindings::mount_progress(),
         crate::app::AppState::ChrootActive => default_bindings::chroot_active(),
@@ -163,7 +165,9 @@ fn draw_footer_compact(f: &mut Frame, app: &AppModel, area: Rect) {
         crate::app::AppState::Discovery => default_bindings::discovery(),
         crate::app::AppState::InstallSelect => default_bindings::install_select(),
         crate::app::AppState::MountSetup => default_bindings::mount_setup(),
-        crate::app::AppState::MountReview => default_bindings::mount_review(),
+        crate::app::AppState::MountReview => {
+            default_bindings::mount_review(app.shared.chroot_reentry_available())
+        }
         crate::app::AppState::TransactionReview { .. } => default_bindings::transaction_review(),
         crate::app::AppState::MountProgress { .. } => default_bindings::mount_progress(),
         crate::app::AppState::ChrootActive => default_bindings::chroot_active(),
@@ -856,5 +860,56 @@ mod perf_tests {
             buffer1, buffer2,
             "tela estática desenhada duas vezes com mesmo estado deve produzir buffer idêntico"
         );
+    }
+
+    // Fase 4: o rodapé de MountReview oferece 'c' apenas quando a reentrada
+    // está realmente disponível (plano executado, correspondente e sem
+    // reentrada pendente).
+
+    #[test]
+    fn test_footer_mount_review_offers_c_only_when_reentry_available() {
+        let mut app = AppModel {
+            state: AppState::MountReview,
+            ..Default::default()
+        };
+        let plan = crate::storage::MountPlan::new();
+        app.shared.mount_plan = Some(plan.clone());
+        app.shared.executed_plan_fingerprint = Some(plan.fingerprint());
+
+        let available = render_footer_to_string_with_app(&app);
+        assert!(
+            available.contains("Entrar no chroot"),
+            "com plano executado e correspondente, 'c' deve aparecer no rodapé"
+        );
+
+        app.shared.chroot_reentry_pending = true;
+        let pending = render_footer_to_string_with_app(&app);
+        assert!(
+            !pending.contains("Entrar no chroot"),
+            "com reentrada pendente, 'c' não deve aparecer no rodapé"
+        );
+
+        app.shared.chroot_reentry_pending = false;
+        app.shared.executed_plan_fingerprint = Some(0xBAD);
+        let divergent = render_footer_to_string_with_app(&app);
+        assert!(
+            !divergent.contains("Entrar no chroot"),
+            "com plano divergente, 'c' não deve aparecer no rodapé"
+        );
+    }
+
+    fn render_footer_to_string_with_app(app: &AppModel) -> String {
+        let backend = TestBackend::new(120, 5);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let area = ratatui::layout::Rect::new(0, 0, 120, 5);
+        terminal.draw(|f| draw_footer(f, app, area)).unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<Vec<_>>()
+            .join("")
     }
 }

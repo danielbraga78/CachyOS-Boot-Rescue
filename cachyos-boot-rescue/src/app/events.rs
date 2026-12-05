@@ -51,10 +51,28 @@ pub enum AppEvent {
     MountCompleted(Result<MountSession, AppError>),
     /// Comando chroot concluído.
     ChrootCommandCompleted(Result<ChrootCommandOutcome, AppError>),
-    /// Chroot preparado.
-    ChrootPrepared(Result<(), AppError>),
-    /// Chroot limpo.
-    ChrootCleanedUp(Result<(), AppError>),
+    /// Um novo ciclo de vida de chroot começou (task criada pelo runtime).
+    /// A geração identifica o ciclo: eventos com geração anterior são
+    /// obsoletos e devem ser ignorados pelo reducer.
+    ChrootCycleStarted { generation: u64 },
+    /// Chroot preparado, com a geração do ciclo que o produziu.
+    ChrootPrepared {
+        generation: u64,
+        result: Result<(), AppError>,
+    },
+    /// Chroot limpo (task encerrada), com a geração do ciclo.
+    ChrootCleanedUp {
+        generation: u64,
+        result: Result<(), AppError>,
+    },
+    /// Pedido de reentrada no chroot recusado pelo runtime antes de criar
+    /// task (sem plano, plano divergente ou ciclo ainda vivo).
+    ChrootReentryRejected { reason: String },
+    /// Pedido de reparo recusado pelo runtime antes de iniciar qualquer
+    /// operação (chroot não preparado, conflito de operações, alvo inválido).
+    /// O diagnóstico em curso é preservado; o motivo é apresentado na própria
+    /// tela de diagnóstico.
+    RepairBlocked { reason: String },
     /// Relatório exportado.
     ReportExported(Result<PathBuf, AppError>),
     /// Diagnóstico concluído.

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 const ESP_MOUNT_OPTIONS: &str = "rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro";
 
 /// Tipo de montagem no plano.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MountType {
     /// Montagem raiz (/)
@@ -161,6 +161,36 @@ pub struct EspMountSelection {
 }
 
 impl MountPlan {
+    /// Identidade estável do plano dentro da sessão: derivada exclusivamente
+    /// dos campos que definem o que será montado (dispositivo, ponto de
+    /// montagem, filesystem, opções e subvolume). Status, erros e dados de
+    /// proveniência ficam de fora — planos reconstruídos com o mesmo alvo
+    /// produzem o mesmo fingerprint. Usado para validar que o plano exibido
+    /// ao usuário corresponde ao plano efetivamente montado.
+    ///
+    /// Notas de contrato:
+    /// - Válido apenas dentro do processo (DefaultHasher não é estável entre
+    ///   versões do Rust): nunca persistir nem comparar entre execuções.
+    /// - O plano vazio não produz 0 (SipHash finaliza entrada vazia com valor
+    ///   distinto): 0 nunca colide com o default de
+    ///   `Option::<u64>::unwrap_or_default`, e a ausência de identidade é
+    ///   representável apenas como `None`.
+    pub fn fingerprint(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for entry in &self.entries {
+            entry.mount_type.hash(&mut hasher);
+            entry.device_path.hash(&mut hasher);
+            entry.mount_point.hash(&mut hasher);
+            entry.fs_type.hash(&mut hasher);
+            entry.options.hash(&mut hasher);
+            entry.is_btrfs_subvolume.hash(&mut hasher);
+            entry.subvolume.hash(&mut hasher);
+            entry.subvolume_ref.hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
     /// Cria um plano vazio.
     pub fn new() -> Self {
         Self {
@@ -1753,5 +1783,50 @@ mod tests {
             entry.resolved_mount_point(&root_mount),
             PathBuf::from("/mnt/target/boot/efi")
         );
+    }
+
+    fn plan_with_root_entry(device: &str, mount_point: &str) -> MountPlan {
+        let mut plan = MountPlan::new();
+        plan.entries.push(MountPlanEntry {
+            mount_type: MountType::Root,
+            device_path: PathBuf::from(device),
+            mount_point: PathBuf::from(mount_point),
+            fs_type: FilesystemType::Ext4,
+            options: "defaults".to_string(),
+            is_btrfs_subvolume: false,
+            subvolume: None,
+            subvolume_ref: None,
+            status: MountEntryStatus::Planned,
+            source_device: None,
+            fstab_entry: None,
+            dependencies: vec![],
+            error: None,
+        });
+        plan
+    }
+
+    #[test]
+    fn fingerprint_matches_identical_content_and_differs_when_target_changes() {
+        // A identidade do plano deriva do conteúdo que define o que será
+        // montado (dispositivo, ponto, fs, opções, subvolume). Planos
+        // construídos separadamente com o mesmo conteúdo são o mesmo alvo.
+        let plan_a = plan_with_root_entry("/dev/sda2", "/");
+        let plan_a_rebuilt = plan_with_root_entry("/dev/sda2", "/");
+        assert_eq!(plan_a.fingerprint(), plan_a_rebuilt.fingerprint());
+
+        let plan_b = plan_with_root_entry("/dev/sdb2", "/");
+        assert_ne!(plan_a.fingerprint(), plan_b.fingerprint());
+
+        let plan_other_mountpoint = plan_with_root_entry("/dev/sda2", "/mnt/alvo");
+        assert_ne!(plan_a.fingerprint(), plan_other_mountpoint.fingerprint());
+    }
+
+    #[test]
+    fn fingerprint_of_empty_plan_is_not_sentinel_zero() {
+        // Plano vazio não pode produzir 0: esse é o valor que
+        // Option::<u64>::unwrap_or_default devolveria na ausência de
+        // identidade. A ausência de identidade deve ser representável apenas
+        // como None, nunca como fingerprint de um plano (mesmo vazio).
+        assert_ne!(MountPlan::new().fingerprint(), 0);
     }
 }

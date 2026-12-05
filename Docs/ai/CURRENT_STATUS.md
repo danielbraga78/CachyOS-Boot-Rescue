@@ -1,6 +1,6 @@
 # Status atual
 
-**Atualizado:** 04/12/2026
+**Atualizado:** 05/12/2026
 **Fonte única do status do projeto.**
 
 ## Estado e foco
@@ -11,6 +11,47 @@ O projeto continua experimental: concluir o escopo inicial não certifica
 compatibilidade com layouts, firmware ou hardware não testados.
 O plano ativo de refinamento da TUI está em
 [`../planning/TUI_REFINEMENT_4_PHASES.md`](../planning/TUI_REFINEMENT_4_PHASES.md).
+
+### Progresso do refinamento do fluxo de chroot e recuperação
+
+- **Plano:**
+  [`../planning/CHROOT_RECOVERY_FLOW_REFINEMENT.md`](../planning/CHROOT_RECOVERY_FLOW_REFINEMENT.md) —
+  Fases 1 a 5 executadas (04–05/12/2026); Fase 6 (auditoria final) em
+  andamento. Nada commitado: o diff aguarda revisão humana.
+- **Fase 2 — consistência de alvo:** `MountPlan::fingerprint()` +
+  `SharedData.executed_plan_fingerprint`; reentrada no chroot e reparo
+  exigem correspondência entre o plano exibido e o plano efetivamente
+  montado (`validate_candidate_matches_executed`).
+- **Fase 3 — serialização do ciclo de vida:** geração crescente por task de
+  chroot carimbada em `ChrootPrepared`/`ChrootCleanedUp`; `ChrootCycleStarted`
+  ancora a correlação; reducer ignora eventos obsoletos; reentrada recusada
+  com ciclo vivo (`ChrootReentryRejected`).
+- **Fase 4 — falhas explícitas:** sem transição otimista para ChrootActive;
+  falhas de reentrada/limpeza apresentadas inline; `RepairBlocked` preserva o
+  diagnóstico e instrui o caminho de volta (Esc → revisão → `c`); rodapé
+  condicional (`SharedData::chroot_reentry_available()`).
+- **Fase 5 — testes:** fronteira injetável `ChrootTaskRunner` com simulador
+  de ciclo de vida; nenhum teste novo executa `findmnt`/`mount`/chroot;
+  `confirm_root_shows_explicit_target_and_valid_keys` agora renderiza e
+  verifica o texto; teste tautológico removido.
+- **Validação:** 664 testes, `cargo fmt --check`, Clippy `-D warnings` e
+  `cargo build --locked` limpos na toolchain padrão **e no MSRV Rust
+  1.99.0** (build e testes).
+- **Rodada de revisão do diff (05/12/2026) — sugestões aprovadas implementadas
+  com TDD:** canal de comando fechado não é mais ciclo vivo na reentrada
+  (falha de preparação não trava a reentrada com "chroot ativo");
+  `validate_candidate_matches_executed` compara identidade por
+  UUID/PARTUUID com fallback ao caminho (aliases não bloqueiam reparo);
+  `replace_chroot_task` aborta e aguarda a task anterior (invariante de
+  ciclo único); tasks avulsas usam a geração sentinela `u64::MAX`;
+  `repair_block_reason` limpo em `BackToDiagnostic`/`BackToWelcome`/
+  `BackToDiscovery`; contrato de `fingerprint()` documentado (achado de
+  colisão do plano vazio com 0 foi falsificado e virou teste guardião).
+  Revalidação local: 676 testes, fmt/Clippy/build limpos.
+- **Pendências:** validação manual em VM descartável com mais de um alvo
+  candidato (roteiro no relatório da sessão) e revisão humana do diff antes
+  de qualquer commit. Documentação de módulos (`storage.md`, `chroot.md`)
+  atualizada para o comportamento efetivo.
 
 ### Progresso do refinamento da TUI
 
@@ -92,6 +133,15 @@ cenários sem evidência como `untested`.
 
 ## Validação mais recente
 
+- Validação local em 05/12/2026 (pós-rodada de revisão): `cargo fmt --check`,
+  Clippy (`-D warnings`), `cargo test --all-targets` (676 testes) e
+  `cargo build --locked` passaram. Diff das Fases 1–5 do plano de
+  chroot/recuperação mais a rodada de revisão pendente de revisão humana
+  (nada commitado).
+- Validação local em 05/12/2026 (pré-rodada de revisão): `cargo fmt --check`,
+  Clippy (`-D warnings`), `cargo test --all-targets` (664 testes) e
+  `cargo build --locked` passaram; **MSRV Rust 1.99.0** local: build e 664
+  testes passaram.
 - Validação local em 04/12/2026: `cargo fmt --check`, Clippy,
   `cargo test --all-targets` (404 testes) e `cargo build --locked` passaram.
 - Pré-release [`v0.1.0-test.8`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.8)

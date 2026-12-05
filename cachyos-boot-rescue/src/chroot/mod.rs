@@ -222,7 +222,10 @@ impl ChrootManager {
     }
 
     /// Verifica se um caminho já está montado.
-    fn is_mounted(path: &Path) -> bool {
+    ///
+    /// Usado também pelo TaskManager como sonda de montagem real (fronteira
+    /// injetável nos testes) antes de reabrir o chroot ou preparar reparos.
+    pub(crate) fn is_mounted(path: &Path) -> bool {
         // Usa findmnt para verificar
         Command::new("findmnt")
             .args(["-n", "-o", "TARGET", path.to_str().unwrap_or("")])

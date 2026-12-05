@@ -29,6 +29,7 @@ Use `Docs/ai/DOCUMENTATION_MAP.md` para abrir apenas o contexto relevante à tar
 - O escopo inicial das 10 fases foi encerrado; o foco atual é debug e refinamento. Use `Docs/ai/CURRENT_STATUS.md` como fonte de status e não reabra o roadmap concluído.
 - Não crie cópias de contexto ou planos concluídos. Mantenha uma fonte canônica por assunto.
 - Não faça commits, publicação de pacotes ou releases sem solicitação.
+- Nenhuma skill, pasta de fornecedores de IA (ex.: `.opencode/`), `.agents/skills`, `skills-lock.json`, `.mcp/`, `.cursor/`, `.windsurf/` ou qualquer outra coisa que possa afetar o comportamento de agentes de IA deve ser adicionada ao repositório nem ao `git ignore` de forma a afetar outros clones. Sempre que instalarem skills, plugins ou MCPs locais para este projeto, adicionem-nos ao `.gitignore` para que agentes de IA em outro PC não sejam afetados pelas configurações pessoais instaladas neste clone.
 
 ## Verificação Rust
 
@@ -46,6 +47,8 @@ cargo build --locked
 - Na raiz do crate, `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-targets` e `cargo build --locked` passam.
 - Toda mudança de comportamento tem um teste focado que falha sem a correção; testes de armazenamento usam somente fixtures, mocks ou diretórios temporários.
 - O job `msrv` da CI passa `cargo build --locked` e `cargo test --all-targets` com Rust 1.99.0.
+- Após concluir qualquer tarefa, sempre atualize a documentação do app em `Docs/`.
+- Ao finalizar qualquer correção ou implementação, sempre atualize o relatório de estado do projeto em `Docs/reports/estado_projeto.html` com o novo estado do código, testes e validações.
 
 ## Never merges without a human
 
@@ -57,4 +60,8 @@ Uma pessoa precisa ter lido o diff antes de ele ser integrado. Uma aprovação g
 
 ## Grafo do projeto
 
-Se `graphify-out/graph.json` existir, use `graphify query` para perguntas sobre o código. Após mudanças no código, execute `graphify update .`.
+Se `graphify-out/graph.json` existir, use `graphify query` para perguntas sobre o código. Após mudanças no código, execute `graphify update .`. Sempre use graphify para agilizar a busca de arquivos no projeto antes de percorrer diretórios manualmente.
+
+## Seleção de skills
+
+Antes de executar qualquer tarefa, analise a tarefa proposta e, dependendo dela, considere usar uma skill em `.agents/skills` para executá-la. Quando uma skill aplicável existir, invocá-la é obrigatório — não execute a tarefa manualmente se uma skill puder fazê-lo.

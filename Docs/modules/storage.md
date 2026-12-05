@@ -32,6 +32,8 @@ Define um plano explícito de montagem com:
 - Validação de ponto de montagem raiz do fstab vs instalação selecionada
 - Status por entrada: `Planned`, `SkippedNoauto`, `SkippedNofailMissing`, `SkippedAmbiguous`, `AlreadyMounted`, `Failed`
 - **Confinamento**: mount points lógicos (ex: `/boot/efi`) são resolvidos em tempo de execução para `<root_mount>/boot/efi`
+- **Identidade do alvo** (`MountPlan::fingerprint()`): valor derivado exclusivamente dos campos que definem o que será montado (dispositivo, ponto de montagem, filesystem, opções e subvolume). Planos reconstruídos para o mesmo alvo produzem o mesmo fingerprint. O TaskManager mantém `active_mount_plan` (o plano efetivamente montado, fonte confiável) e o reducer registra em `SharedData.executed_plan_fingerprint` a identidade do plano confirmado — a reentrada no chroot e o reparo só são aceitos quando o plano exibido na UI corresponde ao plano executado. O fingerprint é válido apenas dentro do processo (`DefaultHasher` não é estável entre versões): nunca persistir nem comparar entre execuções. O plano vazio não produz `0`, de modo que o valor nunca colide com o default de `Option::<u64>::unwrap_or_default`.
+- **Validação do candidato de reparo** (`device_identity_matches`): a comparação entre a raiz do plano executado e a instalação selecionada usa o UUID quando ambos os lados o informam, senão o PARTUUID, e apenas como último recurso o caminho textual. Aliases válidos do mesmo dispositivo (por exemplo, `/dev/disk/by-uuid/...` apontando para `/dev/sda2`) não bloqueiam o reparo; caminho igual com UUID divergente bloqueia.
 
 ### 3. Sessão de Montagem (`mount_session.rs`)
 

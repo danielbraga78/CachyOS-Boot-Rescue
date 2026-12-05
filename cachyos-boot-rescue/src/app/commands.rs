@@ -73,6 +73,14 @@ pub enum AppCommand {
     },
     /// Retorna da seleção/resultado de reparo ao diagnóstico sem mutação.
     BackToDiagnostic,
+    /// Reentra no chroot usando o plano de montagem já executado, sem remontar.
+    /// Usado depois de `LeaveChroot` para retomar a recuperação sem perder o alvo.
+    /// Carrega a identidade (fingerprint) do plano exibido ao usuário; o runtime
+    /// valida a correspondência com o plano efetivamente montado antes de reabrir.
+    ReenterChroot {
+        /// Fingerprint do plano apresentado ao usuário no momento da solicitação.
+        presented_plan_fingerprint: u64,
+    },
     /// Abre um overlay de confirmação modal. O comando anexado é executado
     /// quando o usuário confirma; pressionar Esc cancela sem executar nada.
     OpenConfirmOverlay {

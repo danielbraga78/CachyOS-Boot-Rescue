@@ -7,7 +7,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Widget, Wrap},
 };
 
 /// Renderiza a tela de diagnóstico.
@@ -50,6 +50,21 @@ pub fn render_diagnostic(
 
     // Findings
     render_findings(f, chunks[3], report, selected_finding);
+
+    // Fase 4: reparo indisponível — motivo e caminho de volta apresentados
+    // inline, preservando o diagnóstico em curso.
+    if let Some(reason) = &shared.repair_block_reason {
+        let notice_chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Min(0), Constraint::Length(4)])
+            .split(chunks[3]);
+        let notice = Paragraph::new(format!("⚠ Reparo indisponível: {reason}"))
+            .style(Style::default().fg(Color::Red))
+            .wrap(Wrap { trim: false })
+            .block(Block::default().borders(Borders::ALL).title(" Reparo "));
+        f.render_widget(Clear, notice_chunks[1]);
+        notice.render(notice_chunks[1], f.buffer_mut());
+    }
 
     if details_open && let Some(finding) = report.findings.get(selected_finding) {
         render_finding_detail(f, area, finding, detail_scroll);
@@ -433,6 +448,85 @@ mod tests {
             .map(|cell| cell.symbol())
             .collect::<Vec<_>>()
             .join("")
+    }
+
+    fn sample_diagnostic_run() -> DiagnosticRun {
+        DiagnosticRun::new(DiagnosticReport {
+            timestamp: chrono::Utc::now(),
+            session_id: "diag-test".to_string(),
+            environment: BootEnvironment {
+                firmware_mode: FirmwareMode::Uefi,
+                primary_bootloader: None,
+                additional_bootloaders: Vec::new(),
+                primary_esp: None,
+                other_esps: Vec::new(),
+                boot_layout: BootLayout::Unknown,
+                kernels: Vec::new(),
+                initramfs: Vec::new(),
+                efi_boot_entries: Vec::new(),
+                efi_boot_order: None,
+                secure_boot: SecureBootState::Unknown,
+                distribution: None,
+                distribution_version: None,
+            },
+            findings: Vec::new(),
+            summary: DiagnosticSummary::default(),
+            duration_ms: 1,
+            engine_version: "test".to_string(),
+        })
+    }
+
+    fn render_screen_with_shared(shared: &SharedData) -> String {
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                render_diagnostic(frame, frame.area(), shared, 0, false, 0);
+            })
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<Vec<_>>()
+            .join("")
+    }
+
+    #[test]
+    fn test_render_diagnostic_shows_repair_block_reason_with_path() {
+        // Fase 4: 'r' sem chroot válido apresenta o requisito e o caminho
+        // explícito de volta à montagem/reentrada, preservando o diagnóstico.
+        let mut shared = SharedData::default();
+        shared.diagnostic_report = Some(sample_diagnostic_run());
+        shared.repair_block_reason = Some(
+            "O reparo exige um chroot preparado sobre o alvo montado. Pressione Esc para \
+             voltar à revisão do plano de montagem; lá, use 'c' para entrar no chroot."
+                .to_string(),
+        );
+
+        let content = render_screen_with_shared(&shared);
+        assert!(
+            content.contains("Reparo indisponível"),
+            "deve indicar que o reparo está indisponível; conteúdo: {content}"
+        );
+        assert!(
+            content.contains("revisão do plano de montagem"),
+            "deve apontar o caminho de volta à montagem/reentrada; conteúdo: {content}"
+        );
+    }
+
+    #[test]
+    fn test_render_diagnostic_omits_block_reason_when_none() {
+        let mut shared = SharedData::default();
+        shared.diagnostic_report = Some(sample_diagnostic_run());
+
+        let content = render_screen_with_shared(&shared);
+        assert!(
+            !content.contains("Reparo indisponível"),
+            "sem bloqueio, não deve exibir aviso de reparo indisponível"
+        );
     }
 
     #[test]

@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Relatório de Estado do Projeto — CachyOS Boot Rescue</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #121826;
+    --surface: #1a2335;
+    --border: #2d3a52;
+    --text: #e8eaf2;
+    --muted: #9aa3b8;
+    --accent: #5b8ff9;
+    --accent-hover: #7aa2ff;
+    --ok: #2ecc71;
+    --warn: #f1c40f;
+    --bad: #e74c3c;
+    --chip-ok: #1b4332;
+    --chip-warn: #4d3d0d;
+    --chip-bad: #4d1a1a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+  body { padding: 24px; max-width: 1200px; margin: 0 auto; }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 20px;
+  }
+  h1 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-left: auto;
+  }
+  .badge strong { color: var(--accent); }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 32px;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  .meta b { color: var(--text); }
+  h2 {
+    font-size: 1.25rem;
+    margin: 40px 0 16px 0;
+    color: var(--accent);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+  h3 { font-size: 1rem; margin: 24px 0 10px 0; color: var(--text); }
+  p { margin-bottom: 12px; color: var(--text); }
+  ul, ol { margin-bottom: 16px; padding-left: 22px; color: var(--text); }
+  li { margin-bottom: 6px; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 20px;
+    font-size: 0.9rem;
+  }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 10px 12px;
+    text-align: left;
+  }
+  th { background: var(--surface); color: var(--accent); font-weight: 600; }
+  tr:nth-child(even) td { background: var(--surface); }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .chip-ok { background: var(--chip-ok); color: #bfe3cf; }
+  .chip-warn { background: var(--chip-warn); color: #e3d18a; }
+  .chip-bad { background: var(--chip-bad); color: #f4a6a1; }
+  .tag { background: var(--surface); border: 1px solid var(--border); padding: 2px 8px; border-radius: 6px; font-size: 0.8rem; color: var(--muted); margin-right: 6px; }
+  code { background: var(--surface); border: 1px solid var(--border); padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.85rem; color: var(--accent); }
+  .note {
+    background: var(--surface);
+    border-left: 4px solid var(--accent);
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    font-size: 0.9rem;
+    color: var(--text);
+  }
+  .warn-box {
+    background: #2a2616;
+    border-left: 4px solid var(--warn);
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    font-size: 0.9rem;
+    color: var(--text);
+  }
+  footer {
+    margin-top: 48px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>CachyOS Boot Rescue — Relatório de Estado</h1>
+  <div class="badge">Gerado: <strong>05/12/2026</strong></div>
+</header>
+
+<div class="meta">
+  <span><b>Projeto:</b> CachyOS Boot Rescue</span>
+  <span><b>Crate:</b> <code>cachyos-boot-rescue</code></span>
+  <span><b>Versão:</b> 0.1.0</span>
+  <span><b>Edição Rust:</b> 2024</span>
+  <span><b>MSRV:</b> 1.99.0</span>
+  <span><b>Licença:</b> MIT OR Apache-2.0</span>
+  <span><b>Foco atual:</b> Debug e refinamento</span>
+</div>
+
+<section class="panel">
+  <h2>1. Visão Geral</h2>
+  <p>
+    Aplicação Rust de diagnóstico e recuperação de boot Linux, construída com foco em
+    <b>CachyOS</b> e <b>Arch Linux</b>. Prioriza a preservação de dados; não presume firmware,
+    layout de disco, ESP ou bootloader. O projeto está em estágio <b>experimental</b>:
+    testes automatizados usam fixtures e diretórios temporários, mas reparos de boot ainda não
+    foram validados em VM UEFI descartável nem em hardware real.
+  </p>
+  <p class="note">
+    <b>Não use este projeto como o único recurso de recuperação de sistemas importantes.</b>
+    Uma pessoa precisa ler o diff antes de integrar qualquer alteração (veja seção <em>Never merges without a human</em> no AGENTS.md).
+  </p>
+</section>
+
+<section class="panel">
+  <h2>2. O que o projeto faz</h2>
+  <ul>
+    <li>Descobre instalações Linux, discos, filesystems e partições EFI candidatas (ESP).</li>
+    <li>Reporta evidências de boot para GRUB, Limine, kernels, initramfs e entradas EFI.</li>
+    <li>Fornece uma TUI (interface de terminal) para descoberta, diagnóstico, revisão de montagem, logs e relatórios.</li>
+    <li>Constrói planos explícitos de reparo para operações suportadas com GRUB, Limine e <code>mkinitcpio</code>.</li>
+    <li>Usa verificações prévias, backups, confirmação, journaling transacional e mecanismos de rollback para mudanças planejadas.</li>
+  </ul>
+</section>
+
+<section class="panel">
+  <h2>3. Estado atual e foco de refinamento</h2>
+  <p><b>Atualizado em:</b> 05/12/2026</p>
+  <p>
+    O escopo inicial das dez fases foi encerrado. O trabalho atual é debug e refinamento
+    guiados por relatos reproduzíveis, evidências e testes focados.
+  </p>
+  <h3>Refinamento do fluxo de chroot e recuperação</h3>
+  <ul>
+    <li><b>Fases 1 a 5 executadas</b> (04–05/12/2026); <b>Fase 6 (auditoria final) concluída</b>: revisão independente de segurança processada (nenhum achado Critical), fix pass aplicado (payload de <code>ReenterChroot</code> com o fingerprint do plano apresentado; supressão real do encaminhamento de pedidos repetidos; falha de limpeza do ciclo antigo preservada) e <b>sonda de montagem real (<code>MountProbe</code>/<code>findmnt</code>) implementada</b> em reentrada, diagnóstico de reparo e preparo do reparo, com aceite do responsável. Nada commitado: o diff aguarda revisão humana.</li>
+    <li>Fase 2 — consistência de alvo: <code>MountPlan::fingerprint()</code> + <code>SharedData.executed_plan_fingerprint</code>; reentrada no chroot e reparo exigem correspondência entre o plano exibido e o plano efetivamente montado.</li>
+    <li>Fase 3 — serialização do ciclo de vida: geração crescente por task de chroot carimbada em <code>ChrootPrepared</code>/<code>ChrootCleanedUp</code>; <code>ChrootCycleStarted</code> ancorando a correlação; reducer ignora eventos obsoletos; reentrada recusada com ciclo vivo (<code>ChrootReentryRejected</code>).</li>
+    <li>Fase 4 — falhas explícitas: sem transição otimista para <code>ChrootActive</code>; falhas de reentrada/limpeza apresentadas inline; <code>RepairBlocked</code> preserva o diagnóstico e instrui o caminho de volta (Esc → revisão → <code>c</code>); rodapé condicional (<code>SharedData::chroot_reentry_available()</code>).</li>
+    <li>Fase 5 — testes: fronteira injetável <code>ChrootTaskRunner</code> com simulador de ciclo de vida; nenhum teste novo executa <code>findmnt</code>/<code>mount</code>/chroot; teste tautológico removido.</li>
+    <li><b>Rodada de revisão do diff (05/12/2026)</b> — sugestões aprovadas implementadas com TDD: canal de comando fechado (task terminada, ex.: falha de preparação) não é mais tratado como ciclo vivo na reentrada; validação de candidato de reparo compara identidade por UUID/PARTUUID com fallback ao caminho (aliases como <code>/dev/disk/by-uuid/...</code> não bloqueiam mais reparo legítimo); <code>replace_chroot_task</code> aborta e aguarda a task anterior antes de registrar a nova (invariante de ciclo único); tasks de chroot avulsas usam a geração sentinela <code>u64::MAX</code>; <code>repair_block_reason</code> é limpo na navegação (<code>BackToDiagnostic</code>/<code>BackToWelcome</code>/<code>BackToDiscovery</code>); contrato de <code>fingerprint()</code> documentado (intra-sessão; plano vazio não produz 0). Achado de revisão sobre colisão do plano vazio com o sentinela 0 foi <b>falsificado</b> (SipHash finaliza entrada vazia com valor distinto) e registrado como teste guardião.</li>
+  </ul>
+  <h3>Refinamento da TUI (4 fases — todas concluídas)</h3>
+  <ul>
+    <li><b>Fase 1 — Estado de UI e overlays necessários:</b> concluída. Camada de overlay modal introduzida (<code>app::ui_state::UiState</code> + <code>Overlay</code>, <code>ui::overlay</code>), pertencente ao <code>App</code>, separada de <code>AppModel</code> e do reducer.</li>
+    <li><b>Fase 2 — Componentes e tema incrementais:</b> concluída. Módulo de tema extraído (<code>ui::theme</code> com <code>selected_style</code>, <code>default_text_style</code>, <code>dialog_block_style</code>), aplicado a <code>ListView</code>, <code>TableView</code>, <code>LogView</code>, <code>ConfirmDialog</code>, <code>ErrorDialog</code>, <code>HelpFooter</code> e overlay modal.</li>
+    <li><b>Fase 3 — Desempenho orientado por evidência:</b> concluída. Dirty flag <code>needs_redraw</code> no <code>App</code>; <code>draw()</code> é pulado quando nada mudou desde o último desenho.</li>
+    <li><b>Fase 4 — Layout adaptativo e acabamento:</b> concluída. Layout adapta ao tamanho do terminal (mínimo em height &lt; 5, simplificado em height &gt;= 5, completo em height &gt;= 15).</li>
+  </ul>
+</section>
+
+<section class="panel">
+  <h2>4. Estrutura de código (crate <code>cachyos-boot-rescue</code>)</h2>
+  <table>
+    <thead><tr><th>Módulo</th><th>Responsabilidade</th></tr></thead>
+    <tbody>
+      <tr><td><code>app</code></td><td>Estado da UI, model, reducer, comandos, eventos e UI state (overlays).</td></tr>
+      <tr><td><code>cli</code></td><td>Interface de linha de comando (clap).</td></tr>
+      <tr><td><code>chroot</code></td><td>Preparação, execução e limpeza de ambiente chroot.</td></tr>
+      <tr><td><code>config</code></td><td>Configuração tipada (serde + toml).</td></tr>
+      <tr><td><code>diagnostic</code></td><td>Diagnóstico de boot: fstab, kernel, systemd-boot, GRUB, Limine, EFI.</td></tr>
+      <tr><td><code>discovery</code></td><td>Descoberta de discos, ESP, lsblk, blkid, UEFI, sistemas Linux instalados.</td></tr>
+      <tr><td><code>error</code></td><td>Tipos de erro (<code>thiserror</code>/<code>anyhow</code>).</td></tr>
+      <tr><td><code>logging</code></td><td>Logging estruturado (tracing).</td></tr>
+      <tr><td><code>operations</code></td><td>Operações: montagem, chroot, descoberta, transações, backup.</td></tr>
+      <tr><td><code>repair</code></td><td>Reparos de bootloader: GRUB, Limine, initramfs.</td></tr>
+      <tr><td><code>runtime</code></td><td>Runtime assíncrono: task manager, canais, módulo runtime.</td></tr>
+      <tr><td><code>storage</code></td><td>Storage: mount plan, mount session, fstab, Btrfs, LUKS, device resolver.</td></tr>
+      <tr><td><code>ui</code></td><td>TUI: layouts, tema, overlays, componentes e telas (screens).</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <h2>5. Dependências principais</h2>
+  <table>
+    <thead><tr><th>Crate</th><th>Versão</th><th>Uso</th></tr></thead>
+    <tbody>
+      <tr><td><code>clap</code></td><td>4.5</td><td>Parsing de CLI</td></tr>
+      <tr><td><code>serde</code> / <code>toml</code></td><td>1.0 / 0.8</td><td>Configuração tipada</td></tr>
+      <tr><td><code>thiserror</code> / <code>anyhow</code></td><td>1.0 / 1.0</td><td>Tratamento de erros</td></tr>
+      <tr><td><code>libc</code></td><td>0.2</td><td>Consultas de filesystem (preflight transacional)</td></tr>
+      <tr><td><code>tracing</code></td><td>0.1 + subscriber</td><td>Logging estruturado</td></tr>
+      <tr><td><code>chrono</code> / <code>uuid</code></td><td>0.4 / 1.0</td><td>Tempo e UUID para eventos de log</td></tr>
+      <tr><td><code>flate2</code> / <code>tar</code></td><td>1.0 / 0.4</td><td>Compressão e arquivamento de relatórios</td></tr>
+      <tr><td><code>regex</code></td><td>1.0</td><td>Sanitização</td></tr>
+      <tr><td><code>rpassword</code></td><td>7.0</td><td>Senha segura para LUKS</td></tr>
+      <tr><td><code>serde_json</code></td><td>1.0</td><td>Serialização de eventos estruturados</td></tr>
+      <tr><td><code>dirs</code></td><td>5.0</td><td>Utilitários de caminho</td></tr>
+      <tr><td><code>tokio</code></td><td>1.40</td><td>Runtime assíncrono</td></tr>
+      <tr><td><code>ratatui</code></td><td>0.28</td><td>TUI (terminais)</td></tr>
+      <tr><td><code>crossterm</code></td><td>0.27</td><td>Abstração de terminal</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <h2>6. Validação mais recente</h2>
+  <ul>
+    <li><b>Validação local em 05/12/2026 (pós-rodada de revisão):</b> <code>cargo fmt --check</code>, <code>cargo clippy --all-targets --all-features -- -D warnings</code>, <code>cargo test --all-targets</code> (676 testes) e <code>cargo build --locked</code> passaram.</li>
+    <li><b>MSRV (Rust 1.99.0), local:</b> <code>build --locked</code> e 664 testes passaram (execução pré-fix pass; suíte equivalente).</li>
+    <li><b>Pré-release:</b> <code>v0.1.0-test.7</code> / <code>v0.1.0-test.8</code> (pacote Arch <code>0.1.0-9</code>)</li>
+    <li><b>namcap:</b> sem erros reportados</li>
+    <li><b>CI run:</b> <a href="https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/46272494201">46272494201</a> (incluindo MSRV)</li>
+  </ul>
+</section>
+
+<section class="panel warn-box">
+  <h2>7. Pendências e limites técnicos</h2>
+  <ul>
+    <li>Nenhum reparo executado em discos do host. Instalação/atualização em VM UEFI descartável, reparo real e boot subsequente permanecem <b>não testados</b> — validação manual em VM com mais de um alvo candidato pendente (aceite do responsável: será executada depois; roteiro no relatório da sessão).</li>
+    <li>Testes com imagens de filesystem, loop devices e mounts privilegiados permanecem <b>não testados</b>. O teste de estrutura da task real de chroot usa tempdir e, executado como root, cria/desmonta bind mounts reais dentro do tempdir.</li>
+    <li>O contrato de reparo ainda tem diferenças do desenho aprovado: <code>BootloaderRepair</code> expõe <code>apply(&mut Transaction)</code> e não há <code>RepairTarget</code>, capacidades verificadas nem hash da ferramenta vinculado ao fingerprint.</li>
+    <li>Documentação operacional específica para o motor de reparo, GRUB, Limine e initramfs ainda precisa acompanhar o comportamento efetivo do código.</li>
+    <li>Desbloqueio interativo de LUKS e publicação no AUR não fazem parte do comportamento disponível.</li>
+    <li>Estado pré-existente conhecido (fora do escopo do refinamento): falha de <code>prepare()</code> do chroot deixa o canal de comandos ocupado sem emitir limpeza, bloqueando novas montagens até sair/reentrar; <code>execute_mount_plan</code> faz rollback com sessão vazia (no-op) em falha parcial de montagem.</li>
+  </ul>
+</section>
+
+<section class="panel">
+  <h2>7.5. Isolamento de agentes de IA</h2>
+  <p>
+    Nenhuma skill, pasta de fornecedores de IA (ex.: <code>.opencode/</code>),
+    <code>.agents/skills</code>, <code>skills-lock.json</code>, <code>.mcp/</code>,
+    <code>.cursor/</code>, <code>.windsurf/</code> ou qualquer outra coisa que possa
+    afetar o comportamento de agentes de IA deve ser adicionada ao repositório nem
+    deixada de fora do <code>.gitignore</code> de forma a afetar outros clones.
+    Habilidades, plugins e MCPs instalados localmente para este projeto devem ser
+    adicionados ao <code>.gitignore</code> para que agentes de IA em outro PC não
+    sejam afetados pelas configurações pessoais instaladas neste clone.
+  </p>
+  <p class="note">
+    O arquivo <code>.gitignore</code> da raiz já exclui <code>.opencode/</code>,
+    <code>skills-lock.json</code>, <code>skills/</code>, <code>.agents/</code>,
+    <code>.mcp/</code>, <code>.cursor/</code>, <code>.windsurf/</code> e
+    similares.
+  </p>
+</section>
+
+<section class="panel">
+  <h2>9. Arquivos README por idioma</h2>
+  <table>
+    <thead><tr><th>Idioma</th><th>Arquivo</th></tr></thead>
+    <tbody>
+      <tr><td>Português (Brasil)</td><td><code>README.md</code></td></tr>
+      <tr><td>English</td><td><code>README.en.md</code></td></tr>
+      <tr><td>Русский</td><td><code>README.ru.md</code></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <h2>10. Script de instalação de Skills</h2>
+  <p>
+    Um script de conveniencia esta disponivel em <code>scripts/install-skills.sh</code> para
+    facilitar a instalacao das skills recomendadas para este projeto (Rust, testes e documentacao).
+  </p>
+  <table>
+    <thead><tr><th>Comando</th><th>Descricao</th></tr></thead>
+    <tbody>
+      <tr><td><code>./scripts/install-skills.sh all</code></td><td>Instala todas as skills do Skills CLI</td></tr>
+      <tr><td><code>./scripts/install-skills.sh cli</code></td><td>Instala apenas skills do Skills CLI</td></tr>
+      <tr><td><code>./scripts/install-skills.sh list</code></td><td>Lista todas as skills (CLI e nativas) sem instalar</td></tr>
+      <tr><td><code>./scripts/install-skills.sh rust-best-practices</code></td><td>Instala uma skill especifica</td></tr>
+    </tbody>
+  </table>
+  <p class="note">
+    Duas categorias de skills sao gerenciadas:
+    <br><strong>Skills CLI (npx skills):</strong> instaladas globalmente (<code>-g</code>) e devem ser adicionadas ao
+    <code>.gitignore</code> para nao afetar agentes de IA em outros clones do repositorio.
+    <br><strong>Skills nativas do OpenCode:</strong> ja disponiveis no ambiente
+    (<code>rust-best-practices</code>, <code>rust-testing</code>, <code>technical-documentation</code>),
+    nao precisam de instalacao.
+  </p>
+  <p class="note">
+    O diretorio <code>scripts/</code> esta no <code>.gitignore</code> da raiz para evitar que
+    configuracoes locais de agente de IA afetem outros clones.
+  </p>
+</section>
+
+<section class="panel">
+  <h2>11. Documentacao existente</h2>
+  <table>
+    <thead><tr><th>Área</th><th>Caminho</th></tr></thead>
+    <tbody>
+      <tr><td>Estado atual e foco</td><td><code>Docs/ai/CURRENT_STATUS.md</code></td></tr>
+      <tr><td>Preferências do projeto</td><td><code>Docs/ai/PROJECT_PREFERENCES.md</code></td></tr>
+      <tr><td>Início para agentes</td><td><code>Docs/ai/START_HERE.md</code></td></tr>
+      <tr><td>Mapa da documentação</td><td><code>Docs/ai/DOCUMENTATION_MAP.md</code></td></tr>
+      <tr><td>Regras de segurança e operação</td><td><code>AGENTS.md</code></td></tr>
+      <tr><td>Estratégia de testes</td><td><code>Docs/testing/TEST_STRATEGY.md</code></td></tr>
+      <tr><td>Matriz de validação (hardware)</td><td><code>Docs/testing/HARDWARE_MATRIX.md</code></td></tr>
+      <tr><td>Política de backup</td><td><code>Docs/safety/BACKUP_POLICY.md</code></td></tr>
+      <tr><td>Rollback e recuperação</td><td><code>Docs/safety/ROLLBACK.md</code></td></tr>
+      <tr><td>Modelo de ameaça</td><td><code>Docs/safety/THREAT_MODEL.md</code></td></tr>
+      <tr><td>Operações destrutivas</td><td><code>Docs/safety/DESTRUCTIVE_OPERATIONS.md</code></td></tr>
+      <tr><td>Modelo de privilégio</td><td><code>Docs/architecture/PRIVILEGE_MODEL.md</code></td></tr>
+      <tr><td>Tratamento de erros</td><td><code>Docs/architecture/ERROR_HANDLING.md</code></td></tr>
+      <tr><td>Módulos: discovery</td><td><code>Docs/modules/discovery.md</code></td></tr>
+      <tr><td>Módulos: storage / chroot</td><td><code>Docs/modules/storage.md</code>, <code>Docs/modules/chroot.md</code></td></tr>
+      <tr><td>Backup e transações</td><td><code>Docs/modules/backup.md</code></td></tr>
+      <tr><td>Planejamento: TUI (4 fases)</td><td><code>Docs/planning/TUI_REFINEMENT_4_PHASES.md</code></td></tr>
+      <tr><td>Planejamento: fluxo de chroot e recuperação</td><td><code>Docs/planning/CHROOT_RECOVERY_FLOW_REFINEMENT.md</code></td></tr>
+      <tr><td>Empacotamento e release</td><td><code>Docs/development/PACKAGING.md</code>, <code>Docs/development/RELEASES.md</code></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<footer>
+  Relatório gerado automaticamente a partir de <code>Docs/ai/CURRENT_STATUS.md</code>, <code>AGENTS.md</code>, <code>README.md</code> e <code>cachyos-boot-rescue/Cargo.toml</code>. O estado definitivo do projeto é mantido em <code>Docs/ai/CURRENT_STATUS.md</code>.
+</footer>
+
+</body>
+</html>

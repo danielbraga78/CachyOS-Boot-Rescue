@@ -221,14 +221,16 @@ impl<B: Backend> App<B> {
                         self.handle_overlay_action(action).await?;
                     }
                 } else if let Some(command) = self.current_screen.handle_input(key, &self.model) {
-                    self.apply_command(command.clone()).await?;
+                    let forward = self.apply_command(command.clone()).await?;
                     if self.should_quit {
                         return Ok(());
                     }
-                    self.command_tx
-                        .send(command)
-                        .await
-                        .map_err(|error| crate::error::Error::internal(error.to_string()))?;
+                    if forward {
+                        self.command_tx
+                            .send(command)
+                            .await
+                            .map_err(|error| crate::error::Error::internal(error.to_string()))?;
+                    }
                 }
                 self.needs_redraw = true;
             }
@@ -262,11 +264,13 @@ impl<B: Backend> App<B> {
             );
 
             for command in commands {
-                self.apply_command(command.clone()).await?;
-                self.command_tx
-                    .send(command)
-                    .await
-                    .map_err(|error| crate::error::Error::internal(error.to_string()))?;
+                let forward = self.apply_command(command.clone()).await?;
+                if forward {
+                    self.command_tx
+                        .send(command)
+                        .await
+                        .map_err(|error| crate::error::Error::internal(error.to_string()))?;
+                }
             }
         }
         if rendered_data_changed {
@@ -286,11 +290,13 @@ impl<B: Backend> App<B> {
                     .and_then(|overlay| overlay.confirm_command().cloned());
                 self.ui_state.overlay = None;
                 if let Some(command) = confirm_command {
-                    self.apply_command(command.clone()).await?;
-                    self.command_tx
-                        .send(command)
-                        .await
-                        .map_err(|error| crate::error::Error::internal(error.to_string()))?;
+                    let forward = self.apply_command(command.clone()).await?;
+                    if forward {
+                        self.command_tx
+                            .send(command)
+                            .await
+                            .map_err(|error| crate::error::Error::internal(error.to_string()))?;
+                    }
                 }
             }
             OverlayAction::Cancel => {
@@ -301,10 +307,15 @@ impl<B: Backend> App<B> {
         Ok(())
     }
 
-    async fn apply_command(&mut self, command: AppCommand) -> crate::error::Result<()> {
+    /// Aplica o comando localmente e informa se ele deve ser encaminhado ao
+    /// runtime. `Ok(false)` suprime o encaminhamento (Fase 6): pedidos de
+    /// reentrada repetidos enquanto já há uma pendente não chegam ao
+    /// TaskManager — evita a recusa enganosa de "chroot ativo" e o bounce da
+    /// UI com ciclo vivo.
+    async fn apply_command(&mut self, command: AppCommand) -> crate::error::Result<bool> {
         if crate::app::apply_transaction_review_command(&mut self.model, &command) {
             self.current_screen = screen_for_state(&self.model.state);
-            return Ok(());
+            return Ok(true);
         }
 
         match &command {
@@ -365,6 +376,9 @@ impl<B: Backend> App<B> {
                 };
             }
             AppCommand::RunRepair { .. } | AppCommand::BuildRepairPlan { .. } => {
+                // Nova tentativa de reparo: o motivo de bloqueio anterior
+                // deixa de valer.
+                self.model.shared.repair_block_reason = None;
                 self.model.operation = OperationState::Running {
                     op_id: OpId::new(),
                     kind: OpKind::Repair,
@@ -418,14 +432,31 @@ impl<B: Backend> App<B> {
                 self.model.operation = OperationState::Idle;
                 self.current_screen = screen_for_state(&self.model.state);
             }
+            AppCommand::ReenterChroot { .. } => {
+                // Fase 4: sem transição otimista — a UI permanece onde está
+                // (MountReview) até o runtime confirmar o novo ciclo
+                // (ChrootCycleStarted) ou recusar (ChrootReentryRejected).
+                if self.model.shared.chroot_reentry_pending {
+                    // Reentrada já em preparação: suprime o pedido repetido —
+                    // ele NÃO é encaminhado ao runtime (Fase 6, Important 2).
+                    return Ok(false);
+                }
+                self.model.shared.chroot_reentry_pending = true;
+                // Nova tentativa: a falha anterior de reentrada deixa de valer.
+                self.model.shared.last_error = None;
+            }
             AppCommand::BackToDiscovery => {
                 self.model.state = AppState::Discovery;
                 self.model.operation = OperationState::Idle;
+                // O aviso de reparo indisponível é estado do diagnóstico;
+                // navegar para fora encerra o contexto do aviso.
+                self.model.shared.repair_block_reason = None;
                 self.current_screen = screen_for_state(&self.model.state);
             }
             AppCommand::BackToWelcome => {
                 self.model.state = AppState::Welcome;
                 self.model.operation = OperationState::Idle;
+                self.model.shared.repair_block_reason = None;
                 self.current_screen = screen_for_state(&self.model.state);
             }
             AppCommand::Quit => {
@@ -449,7 +480,7 @@ impl<B: Backend> App<B> {
             _ => {}
         }
 
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -770,6 +801,75 @@ mod tests {
             app.needs_redraw,
             "o resultado do chroot deve redesenhar mesmo sem transição de tela"
         );
+    }
+
+    #[test]
+    fn test_reenter_chroot_waits_for_runtime_confirmation() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut app = test_app();
+        app.model.state = AppState::MountReview;
+        app.model.shared.mount_plan = Some(crate::storage::MountPlan::new());
+
+        // Fase 4: sem transição otimista — a UI permanece em MountReview até
+        // o runtime confirmar (ChrootCycleStarted) ou recusar
+        // (ChrootReentryRejected). A pendência marca a expectativa de um novo
+        // ciclo para o reducer ignorar eventos obsoletos do ciclo antigo.
+        let forward = rt
+            .block_on(app.apply_command(AppCommand::ReenterChroot {
+                presented_plan_fingerprint: 42,
+            }))
+            .unwrap();
+
+        assert!(
+            matches!(app.model.state, AppState::MountReview),
+            "não deve transicionar para ChrootActive antes da confirmação"
+        );
+        assert!(app.model.shared.chroot_reentry_pending);
+        assert!(forward, "o primeiro pedido deve ser encaminhado ao runtime");
+
+        // Pedido repetido enquanto pendente é SUPRIMIDO: não é encaminhado ao
+        // runtime (Fase 6, Important 2) — não gera a recusa enganosa de
+        // "chroot ativo" nem devolve a UI a MountReview com ciclo vivo.
+        let suppressed = rt
+            .block_on(app.apply_command(AppCommand::ReenterChroot {
+                presented_plan_fingerprint: 42,
+            }))
+            .unwrap();
+        assert!(!suppressed, "pedido repetido não deve ser encaminhado");
+        assert!(app.model.shared.chroot_reentry_pending);
+    }
+
+    #[test]
+    fn test_back_to_welcome_and_discovery_clear_repair_block_reason() {
+        // O aviso de reparo indisponível é estado da tela de diagnóstico:
+        // navegar para fora do diagnóstico encerra o contexto do aviso.
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut app = test_app();
+        app.model.shared.repair_block_reason = Some("antigo".to_string());
+
+        rt.block_on(app.apply_command(AppCommand::BackToWelcome))
+            .unwrap();
+        assert_eq!(app.model.shared.repair_block_reason, None);
+
+        app.model.shared.repair_block_reason = Some("antigo".to_string());
+        rt.block_on(app.apply_command(AppCommand::BackToDiscovery))
+            .unwrap();
+        assert_eq!(app.model.shared.repair_block_reason, None);
+    }
+
+    #[test]
+    fn test_run_repair_clears_repair_block_reason() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut app = test_app();
+        app.model.shared.repair_block_reason = Some("antigo".to_string());
+
+        rt.block_on(app.apply_command(AppCommand::RunRepair {
+            candidate_idx: 0,
+            config: crate::diagnostic::runner::full_diagnostic_config(None),
+        }))
+        .unwrap();
+
+        assert_eq!(app.model.shared.repair_block_reason, None);
     }
 
     #[test]

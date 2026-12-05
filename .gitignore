@@ -102,6 +102,9 @@ skills/
 # .agents directory (AI agent configs and skills)
 .agents/
 
+# Scripts locais de instalação/configuracao (nao devem afetar outros clones)
+scripts/
+
 # MCP servers local config
 .mcp.json
 .mcp/

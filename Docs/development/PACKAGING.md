@@ -18,7 +18,7 @@ Na pasta `packaging/`:
 ```bash
 makepkg --printsrcinfo | diff -u .SRCINFO -
 makepkg --cleanbuild --noconfirm --nodeps
-namcap PKGBUILD cachyos-boot-rescue-0.1.0-8-x86_64.pkg.tar.zst
+namcap PKGBUILD cachyos-boot-rescue-0.1.0-9-x86_64.pkg.tar.zst
 ```
 
 O pacote usa `cargo build --release --locked` e executa
@@ -39,3 +39,24 @@ formatação, Clippy, testes, build, `makepkg`, `namcap` e checksums.
 implicitamente satisfeitas; não reportou erros no candidato atual.
 A instalação em VM UEFI continua `untested`. Não há publicação no AUR,
 assinatura de pacotes nem repositório próprio.
+
+## Organização para submissão no AUR
+
+Os arquivos de empacotamento mantidos no repositório principal ficam em
+`packaging/`:
+
+```text
+packaging/
+├── PKGBUILD
+└── .SRCINFO
+```
+
+Após publicar ou atualizar uma versão-fonte, mantenha sincronizados
+`pkgver`, `pkgrel`, `source`, `sha256sums` e `.SRCINFO`. Gere novamente os
+metadados com `makepkg --printsrcinfo > .SRCINFO` na pasta `packaging/`.
+
+Antes da submissão, remova os artefatos locais ignorados (`src/`, `pkg/`,
+arquivos `.pkg.tar.zst` e arquivos-fonte baixados) e valide o pacote com
+`makepkg --cleanbuild --noconfirm --nodeps` e `namcap`. O conteúdo da pasta
+`packaging/` deve ser usado como base do repositório Git separado enviado ao
+AUR; o repositório principal continua separando o código-fonte do packaging.
