@@ -3,10 +3,14 @@
 mod grub;
 mod initramfs;
 mod limine;
+mod target;
+
+use serde::{Deserialize, Serialize};
 
 pub use grub::GrubRepair;
 pub use initramfs::InitramfsRepair;
 pub use limine::LimineRepair;
+pub use target::{PartitionIdentity, RepairAuthorization, RepairChoices, RepairTarget};
 
 use crate::diagnostic::types::{BootEnvironment, BootloaderType, Finding};
 use crate::discovery::types::LinuxInstallationCandidate;
@@ -16,7 +20,8 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 /// Operação de reparo suportada pelo fluxo transacional.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum RepairKind {
     Grub,
     Limine,

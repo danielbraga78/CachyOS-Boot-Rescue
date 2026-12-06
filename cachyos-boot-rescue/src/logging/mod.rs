@@ -21,9 +21,9 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use tracing::{Event, Subscriber};
+use tracing_subscriber::Layer;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::LookupSpan;
-use tracing_subscriber::{Layer, Registry};
 use uuid::Uuid;
 
 static LOGGING_INSTANCE: OnceLock<LoggingInstance> = OnceLock::new();
@@ -553,6 +553,65 @@ impl Sanitizer {
     }
 }
 
+/// Verdadeiro quando stdin e stdout são terminais interativos — o caso em
+/// que a aplicação roda a TUI sobre este terminal.
+pub fn is_interactive_tui() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
+}
+
+/// A camada de console (escrita em stdout) só deve existir fora do modo TUI:
+/// na TUI o stdout pertence ao ratatui e qualquer escrita crua corrompe a
+/// tela alternativa desenhada.
+pub(crate) fn console_layer_enabled(interactive_tui: bool) -> bool {
+    !interactive_tui
+}
+
+/// Monta o subscriber global: camada de console opcional, camada de arquivo
+/// opcional e captura de eventos estruturados (sempre presente).
+///
+/// `None` significa "camada ausente": sem arquivo habilitado nada é escrito
+/// em stdout como fallback, e na TUI o console simplesmente não é anexado.
+pub(crate) fn build_subscriber(
+    console: Option<tracing_subscriber::fmt::writer::BoxMakeWriter>,
+    file: Option<tracing_subscriber::fmt::writer::BoxMakeWriter>,
+    console_level: tracing::Level,
+    file_level: tracing::Level,
+    session_events: Arc<Mutex<Vec<LogEvent>>>,
+) -> impl tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a> {
+    let console_layer = console.map(|writer| {
+        tracing_subscriber::fmt::layer()
+            .with_writer(writer)
+            .with_ansi(true)
+            .with_target(false)
+            .with_thread_ids(false)
+            .with_thread_names(false)
+            .compact()
+            .with_filter(tracing_subscriber::filter::LevelFilter::from_level(
+                console_level,
+            ))
+    });
+
+    let file_layer = file.map(|writer| {
+        tracing_subscriber::fmt::layer()
+            .with_writer(writer)
+            .with_ansi(false)
+            .with_target(true)
+            .with_thread_ids(true)
+            .with_thread_names(true)
+            .with_filter(tracing_subscriber::filter::LevelFilter::from_level(
+                file_level,
+            ))
+    });
+
+    let event_layer = EventCaptureLayer::new(session_events);
+
+    tracing_subscriber::Registry::default()
+        .with(console_layer)
+        .with(file_layer)
+        .with(event_layer)
+}
+
 /// Instância global do sistema de logging.
 pub struct LoggingInstance {
     session_id: SessionId,
@@ -608,47 +667,28 @@ impl LoggingInstance {
             LogLevel::Trace => tracing::Level::TRACE,
         };
 
-        // Cria o subscriber com layers
-        let console_layer = tracing_subscriber::fmt::layer()
-            .with_writer(std::io::stdout)
-            .with_ansi(true)
-            .with_target(false)
-            .with_thread_ids(false)
-            .with_thread_names(false)
-            .compact()
-            .with_filter(tracing_subscriber::filter::LevelFilter::from_level(
-                console_level,
-            ));
+        // A camada de console escreve em stdout e corromperia a tela
+        // alternativa da TUI; ela só existe fora do modo TUI interativo.
+        let console_make_writer = console_layer_enabled(is_interactive_tui())
+            .then(|| tracing_subscriber::fmt::writer::BoxMakeWriter::new(std::io::stdout));
 
-        let subscriber = Registry::default().with(console_layer);
+        // A camada de arquivo existe apenas quando o logging em arquivo está
+        // habilitado; sem arquivo, nada é escrito em stdout como fallback.
+        let file_make_writer = config.file_logging_enabled.then(|| {
+            tracing_subscriber::fmt::writer::BoxMakeWriter::new(
+                non_blocking
+                    .take()
+                    .expect("appender criado quando file_logging_enabled"),
+            )
+        });
 
-        // Add file layer if enabled - use BoxMakeWriter to unify writer types
-        let file_make_writer = if config.file_logging_enabled {
-            tracing_subscriber::fmt::writer::BoxMakeWriter::new(non_blocking.take().unwrap())
-        } else {
-            // Use stdout with OFF filter as fallback (won't produce output)
-            tracing_subscriber::fmt::writer::BoxMakeWriter::new(std::io::stdout)
-        };
-
-        let file_layer = tracing_subscriber::fmt::layer()
-            .with_writer(file_make_writer)
-            .with_ansi(false)
-            .with_target(true)
-            .with_thread_ids(true)
-            .with_thread_names(true)
-            .with_filter(tracing_subscriber::filter::LevelFilter::from_level(
-                if config.file_logging_enabled {
-                    file_level
-                } else {
-                    tracing::Level::ERROR
-                },
-            ));
-
-        let subscriber = subscriber.with(file_layer);
-
-        // Adiciona layer para capturar eventos estruturados
-        let event_layer = EventCaptureLayer::new(events_clone);
-        let subscriber = subscriber.with(event_layer);
+        let subscriber = build_subscriber(
+            console_make_writer,
+            file_make_writer,
+            console_level,
+            file_level,
+            events_clone,
+        );
 
         tracing::subscriber::set_global_default(subscriber).map_err(|e| {
             Error::internal_with_source("Falha ao inicializar subscriber de logging", e)
@@ -1070,6 +1110,7 @@ pub fn sanitize_output_bytes(input: &[u8]) -> String {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+    use tracing_subscriber::fmt::writer::MakeWriter;
 
     #[test]
     fn test_session_id_generation() {
@@ -1429,6 +1470,72 @@ mod tests {
         assert!(
             content.contains("Timestamp de encerramento:"),
             "conteúdo ausente: {content}"
+        );
+    }
+
+    /// Writer gravável em memória para observar o que a camada de console
+    /// produz nos testes de subscriber.
+    #[derive(Clone, Default)]
+    struct RecordingWriter(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for RecordingWriter {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> MakeWriter<'a> for RecordingWriter {
+        type Writer = Self;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    #[test]
+    fn console_layer_existe_apenas_fora_do_modo_tui() {
+        assert!(!console_layer_enabled(true));
+        assert!(console_layer_enabled(false));
+    }
+
+    #[test]
+    fn modo_tui_nao_escreve_console_e_modo_cli_escreve() {
+        let events: Arc<Mutex<Vec<LogEvent>>> = Arc::new(Mutex::new(Vec::new()));
+        let rec = RecordingWriter::default();
+        // O MESMO writer gravável alimenta os dois subscribers; a presença da
+        // camada de console é decidida por console_layer_enabled.
+        let tui_console = console_layer_enabled(true)
+            .then(|| tracing_subscriber::fmt::writer::BoxMakeWriter::new(rec.clone())); // None
+        let cli_console = console_layer_enabled(false)
+            .then(|| tracing_subscriber::fmt::writer::BoxMakeWriter::new(rec.clone())); // Some
+        let tui = build_subscriber(
+            tui_console,
+            None,
+            tracing::Level::INFO,
+            tracing::Level::DEBUG,
+            events.clone(),
+        );
+        let cli = build_subscriber(
+            cli_console,
+            None,
+            tracing::Level::INFO,
+            tracing::Level::DEBUG,
+            events,
+        );
+        tracing::subscriber::with_default(tui, || tracing::info!("evento na tui"));
+        tracing::subscriber::with_default(cli, || tracing::info!("evento no cli"));
+        let out = String::from_utf8(rec.0.lock().unwrap().clone()).unwrap();
+        assert!(
+            !out.contains("evento na tui"),
+            "modo TUI não deve escrever no console"
+        );
+        assert!(
+            out.contains("evento no cli"),
+            "modo CLI deve escrever no console"
         );
     }
 }

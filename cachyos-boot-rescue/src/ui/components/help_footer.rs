@@ -181,6 +181,27 @@ pub mod default_bindings {
         ]
     }
 
+    pub fn repair_setup() -> Vec<KeyBinding> {
+        vec![
+            KeyBinding {
+                key: "↑/↓".into(),
+                description: "Navegar itens".into(),
+            },
+            KeyBinding {
+                key: "Enter".into(),
+                description: "Editar valor".into(),
+            },
+            KeyBinding {
+                key: "y".into(),
+                description: "Confirmar e iniciar reparo".into(),
+            },
+            KeyBinding {
+                key: "Esc".into(),
+                description: "Voltar ao diagnóstico".into(),
+            },
+        ]
+    }
+
     pub fn mount_review(chroot_reentry_available: bool) -> Vec<KeyBinding> {
         let mut bindings = vec![
             KeyBinding {
@@ -265,16 +286,10 @@ pub mod default_bindings {
     }
 
     pub fn chroot_active() -> Vec<KeyBinding> {
-        vec![
-            KeyBinding {
-                key: "Ctrl+D".into(),
-                description: "Sair do chroot".into(),
-            },
-            KeyBinding {
-                key: "Esc".into(),
-                description: "Sair do chroot".into(),
-            },
-        ]
+        vec![KeyBinding {
+            key: "Ctrl+D/Esc".into(),
+            description: "Sair do chroot".into(),
+        }]
     }
 
     pub fn logs_report() -> Vec<KeyBinding> {
@@ -317,5 +332,52 @@ pub mod default_bindings {
                 description: "Voltar".into(),
             },
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::{Terminal, backend::TestBackend, layout::Rect, widgets::Widget};
+
+    #[test]
+    fn chroot_active_nao_duplica_descricao() {
+        let bindings = default_bindings::chroot_active();
+        assert_eq!(bindings.len(), 1, "deve haver exatamente uma binding");
+        assert_eq!(bindings[0].key, "Ctrl+D/Esc");
+        assert_eq!(bindings[0].description, "Sair do chroot");
+    }
+
+    #[test]
+    fn chroot_footer_renderiza_sem_panic_em_terminal_estreito() {
+        let bindings = default_bindings::chroot_active();
+        let footer = HelpFooter::new().bindings(bindings);
+
+        // Terminal estreito (50×12): não deve panic e deve mostrar a binding
+        let backend = TestBackend::new(50, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = Rect::new(0, 0, 50, 1);
+                footer.render(area, frame.buffer_mut());
+            })
+            .unwrap();
+
+        let content: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        assert!(
+            content.contains("Sair do chroot"),
+            "rodapé deve conter 'Sair do chroot' mesmo em terminal estreito"
+        );
+        assert_eq!(
+            content.matches("Sair do chroot").count(),
+            1,
+            "apenas uma ocorrência da binding do chroot"
+        );
     }
 }

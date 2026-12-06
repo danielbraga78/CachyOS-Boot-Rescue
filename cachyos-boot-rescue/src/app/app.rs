@@ -98,6 +98,9 @@ impl App<CrosstermBackend<Stdout>> {
     /// terminal (raw mode, tela alternativa e cursor) em qualquer caminho de
     /// saída, incluindo erros de configuração parcial e durante o loop.
     pub async fn run() -> crate::error::Result<()> {
+        // Restaura o terminal em caso de panic antes de qualquer configuração.
+        install_panic_hook();
+
         let mut app = Self::new()?;
         let _guard = app.setup_terminal()?;
         let task_manager = app.task_manager.take().expect("task manager initialized");
@@ -141,6 +144,26 @@ impl App<CrosstermBackend<Stdout>> {
 
         Ok(guard)
     }
+}
+
+/// Restaura o terminal (raw mode off, tela alternativa fechada, cursor
+/// visível) em caso de panic. Erros são ignorados: a restauração é
+/// best-effort e idempotente, pois o objetivo é deixar o terminal usável
+/// mesmo quando algo deu errado.
+fn restore_terminal_for_panic() {
+    let _ = disable_raw_mode();
+    let _ = execute!(io::stdout(), LeaveAlternateScreen, Show);
+}
+
+/// Instala um panic hook que restaura o terminal antes de delegar ao hook
+/// padrão, garantindo que um panic durante a operação de reparo não deixe
+/// o terminal em raw mode ou tela alternativa.
+fn install_panic_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        restore_terminal_for_panic();
+        previous(info);
+    }));
 }
 
 impl<B: Backend> App<B> {
@@ -894,5 +917,11 @@ mod tests {
             app.needs_redraw,
             "o resultado da exportação deve redesenhar mesmo sem transição de tela"
         );
+    }
+
+    #[test]
+    fn restore_terminal_for_panic_nao_faz_panic() {
+        // Best-effort: deve executar sem panic mesmo fora de uma sessão TUI.
+        restore_terminal_for_panic();
     }
 }

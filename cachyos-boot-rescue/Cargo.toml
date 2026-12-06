@@ -1,6 +1,6 @@
 [package]
 name = "cachyos-boot-rescue"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Read-first Linux boot diagnosis and recovery planning for CachyOS and Arch Linux"
 license = "MIT OR Apache-2.0"
@@ -37,6 +37,9 @@ tracing-serde = "0.2"
 # Time and UUID for structured logging
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1.0", features = ["v4", "serde", "fast-rng"] }
+
+# Random numbers for authorization nonce
+rand = "0.8"
 
 # Compression and archiving for reports
 flate2 = "1.0"

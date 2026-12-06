@@ -32,7 +32,7 @@ fn test_run_shows_welcome() {
     );
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("cachyos-boot-rescue v0.1.0"));
+    assert!(stdout.contains("cachyos-boot-rescue v0.1.1"));
     assert!(stdout.contains("Diagnóstico e recuperação"));
     assert!(stdout.contains("Fase 1 - Fundação"));
 }
@@ -47,7 +47,7 @@ fn test_version_flag() {
 
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("cachyos-boot-rescue 0.1.0"));
+    assert!(stdout.contains("cachyos-boot-rescue 0.1.1"));
 }
 
 /// Testa que --help mostra a ajuda e sai.

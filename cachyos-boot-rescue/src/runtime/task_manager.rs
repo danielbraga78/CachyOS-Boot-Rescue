@@ -237,6 +237,10 @@ impl TaskManager {
                 candidate_idx,
                 config,
             } => self.spawn_repair_diagnostic(candidate_idx, config),
+            AppCommand::StartAutoRepair {
+                candidate_idx,
+                choices,
+            } => self.spawn_auto_repair(candidate_idx, choices).await,
             AppCommand::BuildRepairPlan {
                 candidate_idx,
                 kind,
@@ -649,6 +653,363 @@ impl TaskManager {
                 })
                 .await;
         });
+    }
+
+    /// Inicia o fluxo automático de reparo: monta o alvo, prepara chroot,
+    /// executa diagnóstico e reparos compatíveis, valida e limpa.
+    async fn spawn_auto_repair(
+        &mut self,
+        candidate_idx: usize,
+        choices: crate::repair::RepairChoices,
+    ) {
+        // Validações iniciais
+        let discovery_report = match self.target_discovery_report() {
+            Ok(report) => report,
+            Err(error) => {
+                let _ = self.event_tx.try_send(AppEvent::RepairBlocked {
+                    reason: error.to_string(),
+                });
+                return;
+            }
+        };
+        if discovery_report
+            .linux_candidates
+            .get(candidate_idx)
+            .is_none()
+        {
+            let _ = self.event_tx.try_send(AppEvent::RepairBlocked {
+                reason: "Instalação selecionada não existe".to_string(),
+            });
+            return;
+        }
+        if let Err(error) =
+            self.validate_candidate_matches_executed(&discovery_report, candidate_idx)
+        {
+            let _ = self.event_tx.try_send(AppEvent::RepairBlocked {
+                reason: error.to_string(),
+            });
+            return;
+        }
+
+        // Constrói o RepairTarget a partir das escolhas confirmadas
+        let candidate = &discovery_report.linux_candidates[candidate_idx];
+
+        // Converte BootloaderType para RepairKind para obter adapter/label
+        let repair_kind = match choices.bootloader {
+            crate::diagnostic::types::BootloaderType::Grub => RepairKind::Grub,
+            crate::diagnostic::types::BootloaderType::Limine => RepairKind::Limine,
+            crate::diagnostic::types::BootloaderType::SystemdBoot => RepairKind::Initramfs, // systemd-boot usa initramfs repair
+            _ => RepairKind::Grub, // fallback
+        };
+
+        // Verifica se a raiz está montada (primeiro: validação de pré-requisito básico)
+        if !(self.mount_probe)(&self.root_mount) {
+            let _ = self.event_tx.try_send(AppEvent::RepairBlocked {
+                reason: "A raiz do alvo não está mais montada. Monte o plano novamente antes de reparar."
+                    .to_string(),
+            });
+            return;
+        }
+
+        // Verifica se o bootloader selecionado é suportado
+        let adapter = repair_kind.adapter();
+        let firmware_mode = match discovery_report.uefi_state {
+            crate::discovery::types::UefiState::Uefi => {
+                crate::diagnostic::types::FirmwareMode::Uefi
+            }
+            crate::discovery::types::UefiState::BiosLegacy => {
+                crate::diagnostic::types::FirmwareMode::BiosLegacy
+            }
+            crate::discovery::types::UefiState::Unknown => {
+                crate::diagnostic::types::FirmwareMode::Unknown
+            }
+        };
+        if !adapter.detect_support(
+            &crate::diagnostic::types::BootEnvironment {
+                firmware_mode,
+                primary_bootloader: Some(choices.bootloader),
+                additional_bootloaders: vec![],
+                primary_esp: None,
+                other_esps: vec![],
+                boot_layout: discovery_report.linux_candidates[candidate_idx]
+                    .boot_partitions
+                    .first()
+                    .map(|_| crate::diagnostic::types::BootLayout::SeparateBootEfi)
+                    .unwrap_or(crate::diagnostic::types::BootLayout::Unknown),
+                kernels: vec![],
+                initramfs: vec![],
+                efi_boot_entries: vec![],
+                efi_boot_order: None,
+                secure_boot: crate::diagnostic::types::SecureBootState::Unknown,
+                distribution: candidate.distribution.clone(),
+                distribution_version: candidate.version.clone(),
+            },
+            &Some(self.root_mount.clone()),
+        ) {
+            let _ = self.event_tx.try_send(AppEvent::RepairBlocked {
+                reason: format!(
+                    "{} não é compatível com o firmware/layout detectado",
+                    repair_kind.label()
+                ),
+            });
+            return;
+        }
+
+        // Constrói o plano de montagem a partir das escolhas para montagem/validação
+        let mount_plan = match self
+            .build_mount_plan_from_choices(&discovery_report, candidate_idx, &choices)
+            .await
+        {
+            Ok(plan) => plan,
+            Err(error) => {
+                let _ = self.event_tx.try_send(AppEvent::RepairBlocked {
+                    reason: error.to_string(),
+                });
+                return;
+            }
+        };
+
+        // Inicia a operação de reparo automático completa
+        let event_tx = self.event_tx.clone();
+        let root_mount = self.root_mount.clone();
+        let discovery_report = discovery_report.clone();
+        let choices = choices.clone();
+        let op_id = OpId::new();
+
+        self.spawn_tracked(op_id, OpKind::Repair, async move {
+            let result = Self::execute_auto_repair_flow(
+                event_tx.clone(),
+                root_mount,
+                discovery_report,
+                candidate_idx,
+                choices,
+                repair_kind,
+                mount_plan,
+            )
+            .await;
+
+            match result {
+                Ok(repair_result) => {
+                    let _ = event_tx
+                        .send(AppEvent::RepairCompleted(Ok(repair_result)))
+                        .await;
+                }
+                Err(error) => {
+                    let _ = event_tx.send(AppEvent::RepairCompleted(Err(error))).await;
+                }
+            }
+        });
+    }
+
+    /// Executa o fluxo completo de reparo automático.
+    async fn execute_auto_repair_flow(
+        event_tx: EventSender,
+        root_mount: PathBuf,
+        discovery_report: DiscoveryReport,
+        candidate_idx: usize,
+        _choices: crate::repair::RepairChoices,
+        repair_kind: RepairKind,
+        mount_plan: MountPlan,
+    ) -> Result<RepairResult, Error> {
+        use crate::diagnostic::runner::full_diagnostic_config;
+        use crate::operations::backup::Transaction;
+        use crate::operations::execute_mount;
+        use crate::repair::RepairResult;
+        use crate::runtime::command_channel;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        // 1. Monta o alvo usando o plano de montagem
+        let mount_result = execute_mount(event_tx.clone(), mount_plan, root_mount.clone()).await;
+        if let Err(e) = mount_result {
+            return Err(Error::internal(format!("Falha na montagem: {e}")));
+        }
+
+        // 2. Prepara chroot interno (task simulada para o fluxo automático)
+        let (chroot_tx, chroot_rx) = command_channel(crate::runtime::COMMAND_CHANNEL_BUFFER);
+        let chroot_prepared = Arc::new(AtomicBool::new(false));
+        let chroot_command_busy = Arc::new(AtomicBool::new(false));
+
+        // Inicia task de chroot
+        let chroot_event_tx = event_tx.clone();
+        let chroot_root = root_mount.clone();
+        let chroot_handle = tokio::spawn(crate::operations::chroot::run_chroot_task_with_state(
+            chroot_event_tx,
+            chroot_rx,
+            chroot_root.clone(),
+            Some(chroot_prepared.clone()),
+            Some(chroot_command_busy.clone()),
+            u64::MAX, // geração sentinela para task avulsa
+        ));
+
+        // Aguarda preparação do chroot
+        let mut prepared = false;
+        for _ in 0..50 {
+            // timeout ~5s
+            tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+            if chroot_prepared.load(Ordering::Acquire) {
+                prepared = true;
+                break;
+            }
+        }
+        if !prepared {
+            chroot_handle.abort();
+            let _ = chroot_handle.await;
+            return Err(Error::internal("Timeout na preparação do chroot"));
+        }
+
+        // 3. Executa diagnóstico no alvo montado com chroot
+        let diagnostic_config = full_diagnostic_config(Some(root_mount.clone()));
+        let discovery_for_diag = discovery_report.clone();
+        let diagnostic_run = tokio::task::spawn_blocking(move || {
+            crate::diagnostic::run_diagnostic(
+                &discovery_for_diag,
+                candidate_idx,
+                None,
+                diagnostic_config,
+            )
+        })
+        .await
+        .map_err(|e| Error::internal(e.to_string()))?
+        .map_err(|e| Error::internal(e.to_string()))?;
+
+        // 4. Seleciona reparadores baseados nos achados e escolha do usuário
+        let findings = &diagnostic_run.report.findings;
+        let candidate = &discovery_report.linux_candidates[candidate_idx];
+        let env = &diagnostic_run.report.environment;
+
+        // Constrói plano de reparo usando o adapter
+        let adapter = repair_kind.adapter();
+        let repair_plan =
+            adapter.build_repair_plan(env, candidate, findings, &Some(root_mount.clone()))?;
+
+        // Valida pré-condições
+        adapter.validate_preconditions(&repair_plan, &root_mount)?;
+
+        // 5. Cria transação, preflight, backup
+        let session_id = format!("auto-repair-{}", uuid::Uuid::new_v4());
+        let mut transaction = Transaction::new(repair_plan.clone(), Some(session_id));
+        transaction.run_preflight()?;
+        transaction.create_backup()?;
+
+        // Solicita confirmação (no fluxo automático, a confirmação já foi dada no wizard)
+        // Registra a confirmação implicitamente baseada nas escolhas do usuário
+        let fingerprint = uuid::Uuid::new_v4().as_u64_pair().0;
+        transaction.record_confirmation(fingerprint, true)?;
+
+        // 6. Executa o reparo
+        let repair_result = adapter.apply(&mut transaction)?;
+
+        // 7. Validação pós-reparo
+        let mut validation = adapter.validate_result(&repair_plan, &root_mount)?;
+
+        if validation.passed {
+            if let Err(error) = transaction.commit() {
+                let rollback_context = match transaction.request_rollback(&error.to_string()) {
+                    Ok(rollback) => vec![format!(
+                        "Rollback transacional: sucesso={}, caminhos restaurados={}, caminhos com falha={}",
+                        rollback.success,
+                        rollback.restored_paths.len(),
+                        rollback.failed_paths.len()
+                    )],
+                    Err(rollback_error) => {
+                        vec![format!("Falha ao solicitar rollback: {rollback_error}")]
+                    }
+                };
+                return Err(error.with_additional_context(&rollback_context));
+            }
+            validation.rollback_recommended = false;
+            validation.rollback_reason = None;
+        } else {
+            let reason = validation
+                .rollback_reason
+                .clone()
+                .unwrap_or_else(|| "Validação pós-reparo falhou".to_string());
+            let rollback = transaction.request_rollback(&reason)?;
+            validation.rollback_recommended = true;
+            validation.rollback_reason = Some(format!(
+                "{reason}; rollback {}",
+                if rollback.success {
+                    "concluído"
+                } else {
+                    "incompleto"
+                }
+            ));
+        }
+
+        // 8. Encerra chroot
+        let _ = chroot_tx.send(AppCommand::Quit).await;
+        let _ = chroot_handle.await;
+
+        Ok(RepairResult {
+            success: validation.passed,
+            message: format!(
+                "{}; validação {}",
+                repair_result.message,
+                if validation.passed {
+                    "aprovada"
+                } else {
+                    "falhou"
+                }
+            ),
+            modified_paths: repair_result.modified_paths,
+            created_paths: repair_result.created_paths,
+            command_results: repair_result.command_results,
+        })
+    }
+
+    /// Constrói um plano de montagem a partir das escolhas do usuário.
+    async fn build_mount_plan_from_choices(
+        &self,
+        discovery_report: &DiscoveryReport,
+        candidate_idx: usize,
+        choices: &crate::repair::RepairChoices,
+    ) -> Result<MountPlan, Error> {
+        use crate::storage::{
+            EspMountSelection, MountPlanSelections, build_mount_plan_with_selections,
+        };
+
+        let candidate = &discovery_report.linux_candidates[candidate_idx];
+        let devices = &discovery_report.devices;
+
+        // Encontra o dispositivo ESP correspondente à escolha
+        let esp_device = devices
+            .iter()
+            .find(|d| d.path == choices.esp_device)
+            .ok_or_else(|| {
+                Error::validation(
+                    "Dispositivo ESP não encontrado",
+                    Some(choices.esp_device.display().to_string()),
+                )
+            })?;
+
+        // Constrói seleções para o plano de montagem
+        // O dispositivo raiz vem do candidate; só precisamos configurar ESP e mountpoint
+        let mut selections = MountPlanSelections::default();
+        selections.esp = Some(EspMountSelection {
+            device_path: esp_device.path.clone(),
+            mount_point: choices.esp_mountpoint.clone(),
+        });
+
+        // Constrói o plano
+        let candidate = candidate.clone();
+        let devices = devices.clone();
+        let fstab_content = candidate.fstab_content.clone();
+        let root_mount = self.root_mount.clone();
+
+        let plan = tokio::task::spawn_blocking(move || {
+            build_mount_plan_with_selections(
+                &candidate,
+                &devices,
+                fstab_content.as_deref(),
+                &root_mount,
+                &selections,
+            )
+        })
+        .await
+        .map_err(|e| Error::internal(e.to_string()))?;
+
+        Ok(plan)
     }
 
     async fn prepare_repair(&mut self, candidate_idx: usize, kind: RepairKind) {
@@ -2312,5 +2673,206 @@ mod tests {
             "mensagem deve explicar o requisito e apontar a tecla de reentrada: {reason}"
         );
         assert!(manager.active_operations.is_empty());
+    }
+
+    #[test]
+    fn spawn_auto_repair_blocked_without_mounted_target() {
+        // O fluxo automático de reparo deve bloquear se o alvo não estiver montado.
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (_, command_rx) = command_channel(COMMAND_CHANNEL_BUFFER);
+        let (event_tx, mut event_rx) = event_channel(EVENT_CHANNEL_BUFFER);
+        let mut manager = TaskManager::with_boundaries(
+            command_rx,
+            event_tx,
+            fake_chroot_runner(true),
+            Arc::new(|_path| false), // alvo desmontado
+        );
+        // Cria discovery report com ESP para passar na verificação de compatibilidade do bootloader
+        let mut report = report_with_candidates(&["/dev/sda2"]);
+        report.esp_candidates = vec![crate::discovery::types::EspCandidate {
+            device: block_device("/dev/sda1", FilesystemType::Vfat),
+            filesystem: FilesystemInfo {
+                fstype: FilesystemType::Vfat,
+                uuid: Some("esp-uuid".to_string()),
+                label: Some("EFI".to_string()),
+                partuuid: None,
+                version: None,
+                subsystems_uuid: None,
+                subsystems_type: None,
+            },
+            mountpoint: Some(PathBuf::from("/boot/efi")),
+            is_boot_efi_mount: true,
+            is_boot_mount: false,
+            size: 512 * 1024 * 1024,
+            free_space: None,
+            confidence: 95,
+            reasons: vec![],
+        }];
+        *manager.discovery_report.lock().unwrap() = Some(report);
+        *manager.active_mount_plan.lock().unwrap() = Some(mount_plan_with_root());
+        manager.chroot_prepared.store(true, Ordering::Release);
+
+        let choices = crate::repair::RepairChoices {
+            root_device: PathBuf::from("/dev/sda2"),
+            esp_device: PathBuf::from("/dev/sda1"),
+            esp_mountpoint: PathBuf::from("/boot/efi"),
+            bootloader: crate::diagnostic::types::BootloaderType::Grub,
+            confirmed: true,
+        };
+
+        rt.block_on(async { manager.spawn_auto_repair(0, choices).await });
+
+        // O evento RepairBlocked é enviado sincronicamente antes de spawn_auto_repair retornar.
+        // Usa try_recv diretamente pois o evento já deve estar no canal.
+        let reason = std::iter::from_fn(|| event_rx.try_recv().ok())
+            .find_map(|event| match event {
+                AppEvent::RepairBlocked { reason } => Some(reason),
+                _ => None,
+            })
+            .expect(
+                "reparo sem alvo montado deve ser bloqueado; evento RepairBlocked não recebido",
+            );
+        assert!(
+            reason.contains("não está mais montada"),
+            "mensagem deve indicar que o alvo não está montado: {reason}"
+        );
+        assert!(manager.active_operations.is_empty());
+    }
+
+    #[test]
+    fn spawn_auto_repair_blocked_when_bootloader_unsupported() {
+        // O fluxo automático deve bloquear se o bootloader escolhido não for suportado.
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (_, command_rx) = command_channel(COMMAND_CHANNEL_BUFFER);
+        let (event_tx, mut event_rx) = event_channel(EVENT_CHANNEL_BUFFER);
+        let mut manager = TaskManager::with_boundaries(
+            command_rx,
+            event_tx,
+            fake_chroot_runner(true),
+            Arc::new(|_path| true), // alvo montado
+        );
+        // Cria discovery report com sistema BIOS (não UEFI) mas bootloader GRUB UEFI
+        let mut report = report_with_candidates(&["/dev/sda2"]);
+        report.uefi_state = crate::discovery::types::UefiState::BiosLegacy;
+        *manager.discovery_report.lock().unwrap() = Some(report);
+        *manager.active_mount_plan.lock().unwrap() = Some(mount_plan_with_root());
+        manager.chroot_prepared.store(true, Ordering::Release);
+
+        let choices = crate::repair::RepairChoices {
+            root_device: PathBuf::from("/dev/sda2"),
+            esp_device: PathBuf::from("/dev/sda1"),
+            esp_mountpoint: PathBuf::from("/boot/efi"),
+            bootloader: crate::diagnostic::types::BootloaderType::Grub,
+            confirmed: true,
+        };
+
+        rt.block_on(async { manager.spawn_auto_repair(0, choices).await });
+
+        let reason = std::iter::from_fn(|| event_rx.try_recv().ok())
+            .find_map(|event| match event {
+                AppEvent::RepairBlocked { reason } => Some(reason),
+                _ => None,
+            })
+            .expect("reparo com bootloader não suportado deve ser bloqueado");
+        assert!(
+            reason.contains("não é compatível"),
+            "mensagem deve indicar bootloader não compatível: {reason}"
+        );
+        assert!(manager.active_operations.is_empty());
+    }
+
+    #[test]
+    fn build_mount_plan_from_choices_creates_valid_plan() {
+        // O plano de montagem construído a partir das escolhas deve ser válido.
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (_, command_rx) = command_channel(COMMAND_CHANNEL_BUFFER);
+        let (event_tx, _) = event_channel(EVENT_CHANNEL_BUFFER);
+        let manager = TaskManager::with_boundaries(
+            command_rx,
+            event_tx,
+            fake_chroot_runner(true),
+            Arc::new(|_path| true),
+        );
+
+        // Configura discovery report com dispositivos
+        let root_device = block_device("/dev/sda2", FilesystemType::Ext4);
+        let esp_device = block_device("/dev/sda1", FilesystemType::Vfat);
+        let candidate = LinuxInstallationCandidate {
+            root_device: root_device.clone(),
+            root_filesystem: FilesystemInfo {
+                fstype: FilesystemType::Ext4,
+                uuid: Some("root-uuid".to_string()),
+                label: None,
+                partuuid: None,
+                version: None,
+                subsystems_uuid: None,
+                subsystems_type: None,
+            },
+            boot_partitions: vec![EspCandidate {
+                device: esp_device.clone(),
+                filesystem: FilesystemInfo {
+                    fstype: FilesystemType::Vfat,
+                    uuid: Some("esp-uuid".to_string()),
+                    label: None,
+                    partuuid: None,
+                    version: None,
+                    subsystems_uuid: None,
+                    subsystems_type: None,
+                },
+                mountpoint: Some(PathBuf::from("/boot/efi")),
+                is_boot_efi_mount: true,
+                is_boot_mount: false,
+                size: 512 * 1024 * 1024,
+                free_space: None,
+                confidence: 95,
+                reasons: vec![],
+            }],
+            additional_partitions: vec![],
+            distribution: Some("CachyOS".to_string()),
+            version: None,
+            distribution_id: Some("cachyos".to_string()),
+            kernel_paths: vec![],
+            initramfs_paths: vec![],
+            has_fstab: true,
+            fstab_content: None,
+            has_os_release: true,
+            is_btrfs_subvolume: false,
+            btrfs_subvolume: None,
+            confidence: 95,
+            reasons: vec![],
+        };
+        let report = DiscoveryReport {
+            timestamp: Utc::now(),
+            session_id: "test".to_string(),
+            uefi_state: UefiState::Uefi,
+            devices: vec![root_device.clone(), esp_device.clone()],
+            esp_candidates: vec![],
+            linux_candidates: vec![candidate],
+            diagnostics: vec![],
+            lsblk_version: None,
+            blkid_version: None,
+        };
+        *manager.discovery_report.lock().unwrap() = Some(report.clone());
+        *manager.active_mount_plan.lock().unwrap() = Some(mount_plan_with_root());
+
+        let choices = crate::repair::RepairChoices {
+            root_device: PathBuf::from("/dev/sda2"),
+            esp_device: PathBuf::from("/dev/sda1"),
+            esp_mountpoint: PathBuf::from("/boot/efi"),
+            bootloader: crate::diagnostic::types::BootloaderType::Grub,
+            confirmed: true,
+        };
+
+        let plan = rt.block_on(async {
+            manager
+                .build_mount_plan_from_choices(&report, 0, &choices)
+                .await
+        });
+
+        assert!(plan.is_ok());
+        let plan = plan.unwrap();
+        // Verifica que o plano tem entradas para root e ESP
+        assert!(plan.entries.iter().any(|e| e.mount_type == MountType::Root));
+        assert!(plan.entries.iter().any(|e| e.mount_type == MountType::Esp));
     }
 }

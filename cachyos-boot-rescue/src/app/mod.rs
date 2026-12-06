@@ -11,12 +11,10 @@ pub mod reducer;
 pub mod state;
 pub mod ui_state;
 
-use std::io::IsTerminal;
-
 use crate::cli::{CliArgs, MergedConfig};
 use crate::config::Config;
 use crate::error::Result;
-use crate::logging::{self, export_session_report};
+use crate::logging::{self, export_session_report, is_interactive_tui};
 use clap::Parser;
 use tracing::info;
 
@@ -62,19 +60,18 @@ pub async fn run() -> Result<()> {
         return Ok(());
     }
 
+    if is_interactive_tui() {
+        info!("Iniciando interface TUI de recuperação de boot");
+        return App::run().await;
+    }
+
     // Mostra boas-vindas no console em modo CLI de diagnóstico.
-    // Se o terminal for interativo, a TUI de fase 5 entra em cena;
-    // em ambientes não interativos (CI, testes) mantemos o comportamento
+    // Em ambientes não interativos (CI, testes) mantemos o comportamento
     // seguro e previsível do CLI.
     show_welcome(config);
 
-    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
-        info!("Terminal não interativo; mantendo execução em modo CLI");
-        return Ok(());
-    }
-
-    info!("Iniciando interface TUI de recuperação de boot");
-    App::run().await
+    info!("Terminal não interativo; mantendo execução em modo CLI");
+    Ok(())
 }
 
 /// Inicializa o sistema de logging baseado na configuração.

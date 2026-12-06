@@ -1,6 +1,6 @@
 # Status atual
 
-**Atualizado:** 05/12/2026
+**Atualizado:** 06/12/2026
 **Fonte única do status do projeto.**
 
 ## Estado e foco
@@ -9,14 +9,9 @@ O escopo inicial das dez fases foi encerrado. O trabalho atual é debug e
 refinamento guiados por relatos reproduzíveis, evidências e testes focados.
 O projeto continua experimental: concluir o escopo inicial não certifica
 compatibilidade com layouts, firmware ou hardware não testados.
-O plano ativo de refinamento da TUI está em
-[`../planning/TUI_REFINEMENT_4_PHASES.md`](../planning/TUI_REFINEMENT_4_PHASES.md).
-
 ### Progresso do refinamento do fluxo de chroot e recuperação
 
-- **Plano:**
-  [`../planning/CHROOT_RECOVERY_FLOW_REFINEMENT.md`](../planning/CHROOT_RECOVERY_FLOW_REFINEMENT.md) —
-  Fases 1 a 5 executadas (04–05/12/2026); Fase 6 (auditoria final) em
+- **Escopo executado:** Fases 1 a 5 (04–05/12/2026); Fase 6 (auditoria final) em
   andamento. Nada commitado: o diff aguarda revisão humana.
 - **Fase 2 — consistência de alvo:** `MountPlan::fingerprint()` +
   `SharedData.executed_plan_fingerprint`; reentrada no chroot e reparo
@@ -53,11 +48,19 @@ O plano ativo de refinamento da TUI está em
   de qualquer commit. Documentação de módulos (`storage.md`, `chroot.md`)
   atualizada para o comportamento efetivo.
 
+### Reparo automático iniciado no diagnóstico (novo escopo)
+
+- **Fase 2 — Contrato RepairTarget e autorização:** `RepairTarget` vincula identidade da raiz, ESP, mountpoint, firmware/layout, bootloader; `RepairAuthorization` de uso único ligada ao alvo e reparadores permitidos; `RepairChoices` para escolhas explícitas do usuário.
+- **Fase 3 — Wizard de reparo:** tela `RepairSetupScreen` apresenta valores detectados (raiz, ESP, mountpoint ESP, bootloader) para confirmação explícita; tecla `y` autoriza e inicia fluxo automático via `StartAutoRepair`.
+- **Fase 4 — Orquestração automática:** `TaskManager::spawn_auto_repair` monta alvo, prepara chroot interno, executa diagnóstico com chroot, seleciona reparador compatível, executa preflight/backup/comandos/validação/rollback, limpa chroot e mounts — sem exigir chroot manual.
+- **Validações:** 679 testes, `cargo fmt --check`, Clippy `-D warnings`, `cargo build --locked` limpos (incl. MSRV Rust 1.99.0).
+- **Novos arquivos:** `src/repair/target.rs`, `src/ui/screens/repair_setup.rs`.
+- **Pendências:** validação manual em VM descartável com mais de um alvo candidato e revisão humana do diff antes de qualquer commit.
+
 ### Progresso do refinamento da TUI
 
 - **Fase 1 — Estado de UI e overlays necessários:** concluída.
-  - Inventário de estado transitório por tela em
-    [`../planning/TUI_PHASE1_UI_STATE_INVENTORY.md`](../planning/TUI_PHASE1_UI_STATE_INVENTORY.md).
+  - Estado transitório das telas separado do modelo da aplicação.
   - Camada de overlay modal introduzida (`app::ui_state::UiState` + `Overlay`,
     `ui::overlay`), pertencente ao `App`, separada de `AppModel` e do reducer.
   - Despacho de input prioriza overlay ativo; Escape/Enter explícitos e
@@ -67,8 +70,7 @@ O plano ativo de refinamento da TUI está em
     limpos.
 
 - **Fase 2 — Componentes e tema incrementais:** concluída.
-  - Inventário de componentes e duplicações em
-    [`../planning/TUI_PHASE2_COMPONENT_INVENTORY.md`](../planning/TUI_PHASE2_COMPONENT_INVENTORY.md).
+  - Componentes e duplicações revisados antes da extração do tema compartilhado.
   - Módulo de tema extraído (`ui::theme` com `selected_style`,
     `default_text_style`, `dialog_block_style`), aplicado a
     `ListView`, `TableView`, `LogView`, `ConfirmDialog`, `ErrorDialog`,
@@ -108,6 +110,34 @@ O plano ativo de refinamento da TUI está em
   - Testes: 374 passando, `cargo fmt --check`, Clippy e `cargo build --locked`
     limpos.
 
+- **Correção de erros visuais da TUI (debug e refinamento):**
+  - Causa raiz: o `console_layer` do tracing escrevia em `stdout`, o mesmo
+    stream do ratatui na tela alternativa, corrompendo o frame com logs de
+    tarefas em background (chroot, MountSession, TaskManager). Corrigido em
+    correção documentada neste relatório.
+  - `logging/mod.rs`: camada de console só existe fora do modo TUI
+    interativo (`is_interactive_tui()` + `console_layer_enabled()` +
+    `build_subscriber()`); file layer e captura de eventos inalterados.
+  - `app/mod.rs`: boas-vindas impressas apenas no caminho não-interativo;
+    TUI iniciada diretamente em terminais interativos.
+  - `ui/screens/logs.rs`: tela de Logs exibe eventos reais da sessão
+    (`events_to_entries`) em vez de entradas fixas de exemplo.
+  - `ui/components/help_footer.rs`: rodapé do chroot com binding única
+    `Ctrl+D/Esc → Sair do chroot` (sem duplicata).
+  - `app/app.rs`: panic hook (`install_panic_hook` +
+    `restore_terminal_for_panic`) restaura o terminal antes de delegar ao
+    hook padrão.
+  - **Todas as 6 tarefas do plano concluídas e validadas** (06/12/2026):
+    1. Console layer só fora do modo TUI ✓
+    2. Boas-vindas só no modo não-interativo ✓
+    3. Tela de Logs com eventos reais ✓
+    4. Rodapé do chroot sem binding duplicada ✓
+    5. Panic hook restaura terminal ✓
+    6. Verificação final ✓
+  - Testes: 451 (unit/app) + 683 (total) passando, `cargo fmt --check`,
+    Clippy `-D warnings` e `cargo build --locked` limpos, incluindo
+    **MSRV Rust 1.99.0** (build e testes).
+
 A pré-release atual é
 [`v0.1.0-test.9`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.9),
 pacote Arch `cachyos-boot-rescue-0.1.0-10-x86_64.pkg.tar.zst`. Não há mudanças
@@ -135,6 +165,11 @@ cenários sem evidência como `untested`.
 
 ## Validação mais recente
 
+- Candidato de release `0.1.1` validado localmente em 06/12/2026:
+  `cargo fmt --check`, Clippy (`-D warnings`), `cargo test --all-targets`
+  (**701 testes**) e `cargo build --locked` passaram. **MSRV Rust 1.99.0**:
+  build e 701 testes passaram. A revisão humana do diff foi confirmada; a
+  publicação ainda está pendente.
 - Validação local em 05/12/2026 (pós-rodada de revisão): `cargo fmt --check`,
   Clippy (`-D warnings`), `cargo test --all-targets` (676 testes) e
   `cargo build --locked` passaram. Diff das Fases 1–5 do plano de

@@ -3,7 +3,7 @@
 use crate::app::model::OpId;
 use crate::diagnostic::types::DiagnosticConfig;
 use crate::operations::backup::RepairPlan;
-use crate::repair::RepairKind;
+use crate::repair::{RepairChoices, RepairKind};
 use crate::storage::MountPlanSelections;
 use std::path::PathBuf;
 
@@ -55,6 +55,11 @@ pub enum AppCommand {
     CancelTransaction,
     /// Cancela somente a transação de reparo exibida.
     CancelRepairTransaction { fingerprint: u64 },
+    /// Inicia o fluxo automático de reparo com escolhas confirmadas.
+    StartAutoRepair {
+        candidate_idx: usize,
+        choices: RepairChoices,
+    },
     /// Encerra o chroot atual sem encerrar a aplicação.
     LeaveChroot,
     /// Evento de redimensionamento do terminal.

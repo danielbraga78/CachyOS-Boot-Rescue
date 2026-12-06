@@ -7,7 +7,7 @@ necessários à tarefa no [mapa de documentação](ai/DOCUMENTATION_MAP.md).
 |---|---|
 | Contexto e decisões do projeto | [`ai/PROJECT_CONTEXT.md`](ai/PROJECT_CONTEXT.md) |
 | Regras para agentes e desenvolvimento | [`../AGENTS.md`](../AGENTS.md), [`ai/TASK_WORKFLOW.md`](ai/TASK_WORKFLOW.md) |
-| Plano ativo de refinamento da TUI | [`planning/TUI_REFINEMENT_4_PHASES.md`](planning/TUI_REFINEMENT_4_PHASES.md) |
+| Estado e refinamento atual | [`ai/CURRENT_STATUS.md`](ai/CURRENT_STATUS.md) |
 | Arquitetura e comportamento dos módulos | [`architecture/`](architecture/), [`modules/`](modules/) |
 | Segurança de operações e rollback | [`safety/`](safety/), [`schemas/backup/`](schemas/backup/) |
 | Domínios Linux (UEFI, filesystems, Chroot) | [`domain/`](domain/) |

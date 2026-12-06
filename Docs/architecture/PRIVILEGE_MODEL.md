@@ -72,8 +72,9 @@ fn check_privileges() -> Result<()> {
 1. **Confirmação de Sessão** - Inicia fluxo com operações privilegiadas
 2. **Confirmação de Plano** - Aprova plano de montagem completo
 3. **Confirmação de Reparação** - Por operação (GRUB, initramfs, etc.)
+4. **Confirmação de Alvo (Reparo Automático)** - Escolhas explícitas de raiz, ESP, mountpoint, bootloader
 
-### Fluxo de Confirmação
+### Fluxo de Confirmação (Reparo Manual - Chroot)
 
 ```
 Usuário seleciona instalação
@@ -99,10 +100,40 @@ Valida resultado
 Limpeza automática
 ```
 
+### Fluxo de Confirmação (Reparo Automático)
+
+```
+Usuário executa diagnóstico
+       ↓
+Pressiona 'r' para reparo automático
+       ↓
+Wizard apresenta escolhas detectadas:
+  • Raiz: /dev/sda2 ✓
+  • ESP: /dev/sda1 ✓
+  • Mountpoint ESP: /boot/efi ✓
+  • Bootloader: GRUB ✓
+       ↓
+Usuário edita se necessário (Enter para editar)
+       ↓
+Pressiona 'y' para confirmar TODAS as escolhas
+       ↓
+Autorização de uso único criada (RepairAuthorization)
+       ↓
+Sistema executa automaticamente:
+  1. Monta alvo (root)
+  2. Prepara chroot interno
+  3. Executa diagnóstico no alvo montado
+  4. Seleciona reparador compatível
+  5. Preflight + Backup + Comandos + Validação
+  6. Rollback se falhar
+  7. Limpeza chroot + mounts
+```
+
 ### Não Confirmação Genérica
 - "Sim para tudo" **não existe**
 - Cada operação mutável tem sua confirmação
 - Usuário pode cancelar a qualquer momento
+- **Reparo automático**: confirmação única por escolhas explícitas, autorização de uso único
 
 ## Auditoria e Logs
 

@@ -75,8 +75,7 @@ Verifica ferramentas essenciais **sem preparar chroot completo**:
 ## Ciclo de Vida no Aplicativo (TaskManager)
 
 O `runtime::TaskManager` orquestra o ciclo de vida do chroot no app, com as
-garantias abaixo (plano `Docs/planning/CHROOT_RECOVERY_FLOW_REFINEMENT.md`,
-Fases 2–4):
+garantias abaixo, cobertas pelos testes de ciclo de vida:
 
 - **Geração de ciclo**: cada task de chroot criada (após montagem ou por
   reentrada) recebe uma geração crescente, carimbada em `ChrootPrepared` e
@@ -144,7 +143,21 @@ if result.exit_code != 0 {
 chroot.cleanup()?;
 ```
 
-## Segurança
+## Reparo Automático (Chroot Interno)
+
+O fluxo de **reparo automático** (`TaskManager::spawn_auto_repair`) usa o chroot
+internamente sem exigir interação manual:
+
+1. **Montagem do alvo** via plano de montagem construído das escolhas do usuário
+2. **Preparação de chroot interno** (task avulsa, geração sentinela `u64::MAX`)
+   - Monta pseudo-filesystems no alvo montado
+   - Não transiciona a UI para `ChrootActive`
+4. **Diagnóstico com chroot** no alvo montado (`run_diagnostic` com `use_chroot=true`)
+5. **Seleção de reparador** baseado em achados + escolha do usuário (bootloader)
+6. **Execução transacional** (preflight → backup → comandos → validação → commit/rollback)
+7. **Limpeza completa** (encerra chroot → desmonta alvo)
+
+O chroot interno roda em task separada com geração sentinela (`STANDALONE_CHROOT_GENERATION = u64::MAX`), não correlacionado com ciclos de chroot da UI. A UI permanece na tela de diagnóstico/progresso durante todo o processo.
 
 ### Transacional
 - `prepare()` falha → rollback automático dos pseudo-fs montados

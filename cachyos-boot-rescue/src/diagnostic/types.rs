@@ -358,7 +358,7 @@ pub struct BootEnvironment {
 }
 
 /// Modo de firmware.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FirmwareMode {
     Uefi,
@@ -400,7 +400,7 @@ pub struct EspInfo {
 }
 
 /// Layout de /boot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub enum BootLayout {
     /// /boot em partição separada (ext4, etc), ESP em /boot/efi.

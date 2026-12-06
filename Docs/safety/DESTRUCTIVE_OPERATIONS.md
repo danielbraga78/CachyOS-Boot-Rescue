@@ -1,4 +1,4 @@
-# Operações destrutivas da Fase 7
+# Operações destrutivas da Fase 7 e Reparo Automático
 
 ## Princípio
 
@@ -6,6 +6,18 @@ Nenhum comando mutável de um `RepairPlan` é executado sem backup verificado e
 confirmação humana explícita vinculada ao plano revisado. A Fase 7 implementa
 somente esse mecanismo genérico; não executa reparadores de GRUB, Limine,
 initramfs ou NVRAM.
+
+### Reparo Automático (novo escopo)
+
+O fluxo de reparo automático iniciado no diagnóstico (`r` → wizard → `y`)
+adiciona uma camada de autorização **antes** da criação do plano de reparo:
+
+1. **Wizard de escolhas** (`RepairSetupScreen`): apresenta raiz, ESP, mountpoint ESP, bootloader detectados
+2. **Confirmação explícita** (`y`): cria `RepairAuthorization` de uso único vinculada ao `RepairTarget`
+3. **Orquestração automática**: monta alvo, prepara chroot, executa diagnóstico, seleciona reparador, executa reparo com backup/validação/rollback
+4. **Autorização consumida**: `RepairAuthorization` não persiste entre operações
+
+Não há "sim para tudo" nem autorização genérica persistente.
 
 ## Autorização por plano
 

@@ -1,3 +1,4 @@
+use chrono::Local;
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{
     Frame,
@@ -9,6 +10,7 @@ use ratatui::{
 
 use crate::app::state::ExportStatus;
 use crate::app::{AppCommand, AppModel};
+use crate::logging::{LogEvent, current_logging};
 use crate::ui::components::{LogEntry, LogView, LogViewState};
 use crate::ui::screens::Screen;
 
@@ -69,22 +71,22 @@ impl Screen for LogsScreen {
             chunks[1]
         };
 
-        // Build log entries from logging system
-        // For now, create some sample entries
-        let entries = vec![
-            LogEntry {
-                timestamp: chrono::Local::now().format("%H:%M:%S").to_string(),
+        // Build log entries from the real session events captured by the
+        // logging system (EventCaptureLayer). Falls back to a placeholder
+        // when no events have been recorded yet.
+        let events = current_logging()
+            .map(|logging| logging.get_session_events())
+            .unwrap_or_default();
+        let entries = if events.is_empty() {
+            vec![LogEntry {
+                timestamp: Local::now().format("%H:%M:%S").to_string(),
                 level: "INFO".to_string(),
                 component: "app".to_string(),
-                message: "Aplicação iniciada".to_string(),
-            },
-            LogEntry {
-                timestamp: chrono::Local::now().format("%H:%M:%S").to_string(),
-                level: "INFO".to_string(),
-                component: "discovery".to_string(),
-                message: "Descoberta de hardware concluída".to_string(),
-            },
-        ];
+                message: "Nenhum evento de log registrado ainda.".to_string(),
+            }]
+        } else {
+            events_to_entries(&events)
+        };
 
         self.log_state.entries = entries;
         self.log_state.title = "Logs da Sessão".to_string();
@@ -117,11 +119,38 @@ impl Screen for LogsScreen {
     }
 }
 
+/// Converte eventos de log estruturados em entradas de exibição para a TUI.
+fn events_to_entries(events: &[LogEvent]) -> Vec<LogEntry> {
+    events
+        .iter()
+        .map(|event| {
+            let timestamp = event
+                .timestamp
+                .with_timezone(&Local)
+                .format("%H:%M:%S")
+                .to_string();
+            LogEntry {
+                timestamp,
+                level: event.level.to_string().to_uppercase(),
+                component: event
+                    .component
+                    .split("::")
+                    .last()
+                    .unwrap_or(&event.component)
+                    .to_string(),
+                message: event.message.clone(),
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::app::AppModel;
     use crate::app::state::AppState;
+    use crate::config::LogLevel;
+    use crate::logging::{LogEvent, SessionId};
     use crate::ui::draw_main_layout;
     use ratatui::{Terminal, backend::TestBackend};
 
@@ -212,5 +241,38 @@ mod tests {
         let content = render_to_string(&app, &mut screen);
 
         assert!(content.contains("Falha ao salvar arquivo: sem permissão"));
+    }
+
+    #[test]
+    fn events_to_entries_mapeia_campos_e_placeholder_quando_vazio() {
+        let events = vec![LogEvent::new(
+            SessionId::default(),
+            "comp",
+            "op",
+            LogLevel::Warn,
+            "mensagem de teste",
+        )];
+        let entries = events_to_entries(&events);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].level, "WARN");
+        assert_eq!(entries[0].component, "comp");
+        assert_eq!(entries[0].message, "mensagem de teste");
+        assert_eq!(entries[0].timestamp.len(), 8); // HH:MM:SS
+        assert!(events_to_entries(&[]).is_empty());
+    }
+
+    #[test]
+    fn logs_screen_sem_eventos_mostra_placeholder() {
+        let app = AppModel::default();
+        let mut screen = LogsScreen::new();
+        let content = render_to_string(&app, &mut screen);
+        assert!(
+            content.contains("Nenhum evento de log registrado ainda."),
+            "placeholder deve aparecer quando não há eventos"
+        );
+        assert!(
+            !content.contains("Aplicação iniciada"),
+            "entradas falsas devem ter sido removidas"
+        );
     }
 }

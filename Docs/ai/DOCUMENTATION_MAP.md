@@ -12,10 +12,8 @@ Abra somente o material necessário à tarefa. O estado atual fica em [`CURRENT_
 | Modelo de ameaça | [`safety/THREAT_MODEL.md`](../safety/THREAT_MODEL.md) |
 | Operações destrutivas | [`safety/DESTRUCTIVE_OPERATIONS.md`](../safety/DESTRUCTIVE_OPERATIONS.md), [`architecture/PRIVILEGE_MODEL.md`](../architecture/PRIVILEGE_MODEL.md) |
 | Cobertura e ambientes não testados | [`testing/HARDWARE_MATRIX.md`](../testing/HARDWARE_MATRIX.md) |
-| Reproduzir falhas e validar mudanças | [`testing/TEST_STRATEGY.md`](../testing/TEST_STRATEGY.md), [`testing/FAILURE_INJECTION.md`](../testing/FAILURE_INJECTION.md), [`spikes/architecture-cgroup-command-containment-spike.md`](../spikes/architecture-cgroup-command-containment-spike.md) |
+| Reproduzir falhas e validar mudanças | [`testing/TEST_STRATEGY.md`](../testing/TEST_STRATEGY.md), [`testing/FAILURE_INJECTION.md`](../testing/FAILURE_INJECTION.md), [`testing/TEST_FIXTURES.md`](../testing/TEST_FIXTURES.md) |
 | Desenvolvimento e validação | [`DEVELOPMENT_RULES.md`](DEVELOPMENT_RULES.md), [`TASK_WORKFLOW.md`](TASK_WORKFLOW.md) |
-| Refinamento da TUI (4 fases) | [`../planning/TUI_REFINEMENT_4_PHASES.md`](../planning/TUI_REFINEMENT_4_PHASES.md) |
-| Refinamento do fluxo de chroot e recuperação | [`../planning/CHROOT_RECOVERY_FLOW_REFINEMENT.md`](../planning/CHROOT_RECOVERY_FLOW_REFINEMENT.md) |
 | Instrucoes de agentes e preferências persistentes | [`../../AGENTS.md`](../../AGENTS.md), [`START_HERE.md`](START_HERE.md), [`PROJECT_PREFERENCES.md`](PROJECT_PREFERENCES.md), [`CURRENT_STATUS.md`](CURRENT_STATUS.md) |
 | Fontes externas | [`../../Sources/references/README.md`](../../Sources/references/README.md) |
 

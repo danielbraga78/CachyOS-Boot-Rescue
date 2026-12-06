@@ -137,7 +137,7 @@
 
 <header>
   <h1>CachyOS Boot Rescue — Relatório de Estado</h1>
-  <div class="badge">Gerado: <strong>05/12/2026</strong></div>
+  <div class="badge">Gerado: <strong>06/12/2026</strong></div>
 </header>
 
 <div class="meta">
@@ -178,7 +178,7 @@
 
 <section class="panel">
   <h2>3. Estado atual e foco de refinamento</h2>
-  <p><b>Atualizado em:</b> 05/12/2026</p>
+  <p><b>Atualizado em:</b> 06/12/2026</p>
   <p>
     O escopo inicial das dez fases foi encerrado. O trabalho atual é debug e refinamento
     guiados por relatos reproduzíveis, evidências e testes focados.
@@ -186,11 +186,20 @@
   <h3>Refinamento do fluxo de chroot e recuperação</h3>
   <ul>
     <li><b>Fases 1 a 5 executadas</b> (04–05/12/2026); <b>Fase 6 (auditoria final) concluída</b>: revisão independente de segurança processada (nenhum achado Critical), fix pass aplicado (payload de <code>ReenterChroot</code> com o fingerprint do plano apresentado; supressão real do encaminhamento de pedidos repetidos; falha de limpeza do ciclo antigo preservada) e <b>sonda de montagem real (<code>MountProbe</code>/<code>findmnt</code>) implementada</b> em reentrada, diagnóstico de reparo e preparo do reparo, com aceite do responsável. Nada commitado: o diff aguarda revisão humana.</li>
+    <li><b>Correção de erros visuais da TUI (06/12/2026):</b> console layer só fora do modo TUI, boas-vindas só no modo não-interativo, tela de Logs com eventos reais, rodapé do chroot sem binding duplicada e panic hook restaura terminal; validação completa inclui 683 testes, fmt/Clippy/build e MSRV 1.99.0.</li>
     <li>Fase 2 — consistência de alvo: <code>MountPlan::fingerprint()</code> + <code>SharedData.executed_plan_fingerprint</code>; reentrada no chroot e reparo exigem correspondência entre o plano exibido e o plano efetivamente montado.</li>
     <li>Fase 3 — serialização do ciclo de vida: geração crescente por task de chroot carimbada em <code>ChrootPrepared</code>/<code>ChrootCleanedUp</code>; <code>ChrootCycleStarted</code> ancorando a correlação; reducer ignora eventos obsoletos; reentrada recusada com ciclo vivo (<code>ChrootReentryRejected</code>).</li>
     <li>Fase 4 — falhas explícitas: sem transição otimista para <code>ChrootActive</code>; falhas de reentrada/limpeza apresentadas inline; <code>RepairBlocked</code> preserva o diagnóstico e instrui o caminho de volta (Esc → revisão → <code>c</code>); rodapé condicional (<code>SharedData::chroot_reentry_available()</code>).</li>
     <li>Fase 5 — testes: fronteira injetável <code>ChrootTaskRunner</code> com simulador de ciclo de vida; nenhum teste novo executa <code>findmnt</code>/<code>mount</code>/chroot; teste tautológico removido.</li>
     <li><b>Rodada de revisão do diff (05/12/2026)</b> — sugestões aprovadas implementadas com TDD: canal de comando fechado (task terminada, ex.: falha de preparação) não é mais tratado como ciclo vivo na reentrada; validação de candidato de reparo compara identidade por UUID/PARTUUID com fallback ao caminho (aliases como <code>/dev/disk/by-uuid/...</code> não bloqueiam mais reparo legítimo); <code>replace_chroot_task</code> aborta e aguarda a task anterior antes de registrar a nova (invariante de ciclo único); tasks de chroot avulsas usam a geração sentinela <code>u64::MAX</code>; <code>repair_block_reason</code> é limpo na navegação (<code>BackToDiagnostic</code>/<code>BackToWelcome</code>/<code>BackToDiscovery</code>); contrato de <code>fingerprint()</code> documentado (intra-sessão; plano vazio não produz 0). Achado de revisão sobre colisão do plano vazio com o sentinela 0 foi <b>falsificado</b> (SipHash finaliza entrada vazia com valor distinto) e registrado como teste guardião.</li>
+  </ul>
+  <h3>Reparo automático iniciado no diagnóstico (novo escopo — 06/12/2026)</h3>
+  <ul>
+    <li><b>Fase 2 — Contrato RepairTarget e autorização:</b> <code>RepairTarget</code> vincula identidade da raiz, ESP, mountpoint, firmware/layout, bootloader; <code>RepairAuthorization</code> de uso único ligada ao alvo e reparadores permitidos; <code>RepairChoices</code> para escolhas explícitas do usuário.</li>
+    <li><b>Fase 3 — Wizard de reparo:</b> tela <code>RepairSetupScreen</code> apresenta valores detectados (raiz, ESP, mountpoint ESP, bootloader) para confirmação explícita; tecla <code>y</code> autoriza e inicia fluxo automático via <code>StartAutoRepair</code>.</li>
+    <li><b>Fase 4 — Orquestração automática:</b> <code>TaskManager::spawn_auto_repair</code> monta alvo, prepara chroot interno, executa diagnóstico com chroot, seleciona reparador compatível, executa preflight/backup/comandos/validação/rollback, limpa chroot e mounts — sem exigir chroot manual.</li>
+    <li><b>Validações:</b> 679 testes, <code>cargo fmt --check</code>, Clippy <code>-D warnings</code>, <code>cargo build --locked</code> limpos (incl. MSRV Rust 1.99.0).</li>
+    <li><b>Novos arquivos:</b> <code>src/repair/target.rs</code>, <code>src/ui/screens/repair_setup.rs</code>.</li>
   </ul>
   <h3>Refinamento da TUI (4 fases — todas concluídas)</h3>
   <ul>
@@ -198,6 +207,7 @@
     <li><b>Fase 2 — Componentes e tema incrementais:</b> concluída. Módulo de tema extraído (<code>ui::theme</code> com <code>selected_style</code>, <code>default_text_style</code>, <code>dialog_block_style</code>), aplicado a <code>ListView</code>, <code>TableView</code>, <code>LogView</code>, <code>ConfirmDialog</code>, <code>ErrorDialog</code>, <code>HelpFooter</code> e overlay modal.</li>
     <li><b>Fase 3 — Desempenho orientado por evidência:</b> concluída. Dirty flag <code>needs_redraw</code> no <code>App</code>; <code>draw()</code> é pulado quando nada mudou desde o último desenho.</li>
     <li><b>Fase 4 — Layout adaptativo e acabamento:</b> concluída. Layout adapta ao tamanho do terminal (mínimo em height &lt; 5, simplificado em height &gt;= 5, completo em height &gt;= 15).</li>
+    <li><b>Correção de erros visuais da TUI:</b> concluída. Causa raiz: o <code>console_layer</code> do tracing escrevia em <code>stdout</code> (mesmo stream do ratatui na tela alternativa), corrompendo o frame com logs de background. A camada de console agora só existe fora do modo TUI interativo; a tela de Logs exibe eventos reais da sessão (<code>events_to_entries</code>); o rodapé do chroot tem binding única <code>Ctrl+D/Esc</code>; o panic hook (<code>install_panic_hook</code>/<code>restore_terminal_for_panic</code>) restaura o terminal antes de delegar ao hook padrão.</li>
   </ul>
 </section>
 
@@ -249,8 +259,8 @@
 <section class="panel">
   <h2>6. Validação mais recente</h2>
   <ul>
-    <li><b>Validação local em 05/12/2026 (pós-rodada de revisão):</b> <code>cargo fmt --check</code>, <code>cargo clippy --all-targets --all-features -- -D warnings</code>, <code>cargo test --all-targets</code> (676 testes) e <code>cargo build --locked</code> passaram.</li>
-    <li><b>MSRV (Rust 1.99.0), local:</b> <code>build --locked</code> e 664 testes passaram (execução pré-fix pass; suíte equivalente).</li>
+    <li><b>Candidato de release 0.1.1, validado localmente em 06/12/2026:</b> <code>cargo fmt --check</code>, <code>cargo clippy --all-targets --all-features -- -D warnings</code>, <code>cargo test --all-targets</code> (<b>701 testes</b>) e <code>cargo build --locked</code> passaram em stable.</li>
+    <li><b>MSRV (Rust 1.99.0), local:</b> build e <b>701 testes</b> passaram. Publicação ainda pendente.</li>
     <li><b>Pré-release:</b> <a href="https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.9"><code>v0.1.0-test.9</code></a> (pacote Arch <code>0.1.0-10</code>; sem mudanças funcionais em relação à <code>test.8</code>)</li>
     <li><b>Workflow de release:</b> <a href="https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47582971308">47582971308</a> passou; checksums publicados verificados.</li>
     <li><b>SHA-256 do pacote publicado:</b> <code>2b974623eed59b44eff7bcf9f8381199360eb07260f256437c72828641f40d13</code></li>
@@ -353,8 +363,7 @@
       <tr><td>Módulos: discovery</td><td><code>Docs/modules/discovery.md</code></td></tr>
       <tr><td>Módulos: storage / chroot</td><td><code>Docs/modules/storage.md</code>, <code>Docs/modules/chroot.md</code></td></tr>
       <tr><td>Backup e transações</td><td><code>Docs/modules/backup.md</code></td></tr>
-      <tr><td>Planejamento: TUI (4 fases)</td><td><code>Docs/planning/TUI_REFINEMENT_4_PHASES.md</code></td></tr>
-      <tr><td>Planejamento: fluxo de chroot e recuperação</td><td><code>Docs/planning/CHROOT_RECOVERY_FLOW_REFINEMENT.md</code></td></tr>
+      <tr><td>Status e refinamento atual</td><td><code>Docs/ai/CURRENT_STATUS.md</code></td></tr>
       <tr><td>Empacotamento e release</td><td><code>Docs/development/PACKAGING.md</code>, <code>Docs/development/RELEASES.md</code></td></tr>
     </tbody>
   </table>

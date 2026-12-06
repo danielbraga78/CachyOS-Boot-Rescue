@@ -10,6 +10,7 @@ pub mod mount_progress;
 pub mod mount_review;
 pub mod mount_setup;
 pub mod repair;
+pub mod repair_setup;
 pub mod transaction_review;
 pub mod welcome;
 
@@ -22,12 +23,12 @@ pub use logs::LogsScreen;
 pub use mount_progress::MountProgressScreen;
 pub use mount_review::MountReviewScreen;
 pub use mount_setup::MountSetupScreen;
+pub use repair_setup::RepairSetupScreen;
 pub use transaction_review::TransactionReviewScreen;
 pub use welcome::WelcomeScreen;
 
-use crate::app::AppCommand;
-use crate::app::AppModel;
-use crate::app::AppState;
+use crate::app::{AppCommand, AppModel, AppState};
+use crate::repair::RepairChoices;
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{Frame, layout::Rect};
 
@@ -82,7 +83,18 @@ impl DiagnosticScreen {
                 KeyCode::PageUp => self.detail_scroll = self.detail_scroll.saturating_sub(8),
                 KeyCode::PageDown => self.detail_scroll = self.detail_scroll.saturating_add(8),
                 KeyCode::Home => self.detail_scroll = 0,
-                KeyCode::Char('r') => return repair_command(selected_install),
+                KeyCode::Char('r') => {
+                    return selected_install.map(|candidate_idx| AppCommand::StartAutoRepair {
+                        candidate_idx,
+                        choices: RepairChoices {
+                            root_device: std::path::PathBuf::new(),
+                            esp_device: std::path::PathBuf::new(),
+                            esp_mountpoint: std::path::PathBuf::new(),
+                            bootloader: crate::diagnostic::types::BootloaderType::Unknown,
+                            confirmed: false,
+                        },
+                    });
+                }
                 _ => {}
             }
             return None;
@@ -117,7 +129,18 @@ impl DiagnosticScreen {
                 self.details_open = true;
                 self.detail_scroll = 0;
             }
-            KeyCode::Char('r') => return repair_command(selected_install),
+            KeyCode::Char('r') => {
+                return selected_install.map(|candidate_idx| AppCommand::StartAutoRepair {
+                    candidate_idx,
+                    choices: RepairChoices {
+                        root_device: std::path::PathBuf::new(),
+                        esp_device: std::path::PathBuf::new(),
+                        esp_mountpoint: std::path::PathBuf::new(),
+                        bootloader: crate::diagnostic::types::BootloaderType::Unknown,
+                        confirmed: false,
+                    },
+                });
+            }
             KeyCode::Char('e') => {
                 return Some(AppCommand::ExportReport {
                     output_path: std::path::PathBuf::from(format!(
@@ -174,13 +197,6 @@ impl Screen for DiagnosticScreen {
     }
 }
 
-fn repair_command(candidate_idx: Option<usize>) -> Option<AppCommand> {
-    candidate_idx.map(|candidate_idx| AppCommand::RunRepair {
-        candidate_idx,
-        config: crate::diagnostic::runner::full_diagnostic_config(None),
-    })
-}
-
 /// Cria a tela correta para o estado atual da aplicação.
 pub fn screen_for_state(state: &AppState) -> Box<dyn Screen> {
     match state {
@@ -196,6 +212,9 @@ pub fn screen_for_state(state: &AppState) -> Box<dyn Screen> {
         AppState::MountProgress { .. } => Box::new(mount_progress::MountProgressScreen::new()),
         AppState::ChrootActive => Box::new(chroot::ChrootScreen::new()),
         AppState::Diagnostic => Box::new(DiagnosticScreen::new()),
+        AppState::RepairSetup { candidate_idx } => {
+            Box::new(repair_setup::RepairSetupScreen::new(*candidate_idx))
+        }
         AppState::LogsReport => Box::new(logs::LogsScreen::new()),
         AppState::Error { .. } => Box::new(error::ErrorScreen::new()),
         AppState::Quit => Box::new(welcome::WelcomeScreen::new()),
@@ -232,12 +251,12 @@ mod tests {
     }
 
     #[test]
-    fn diagnostic_screen_repair_key_opens_repair_flow() {
+    fn diagnostic_screen_repair_key_opens_auto_repair_flow() {
         let mut screen = DiagnosticScreen::new();
 
         assert!(matches!(
             screen.handle_key(KeyEvent::from(KeyCode::Char('r')), 1, Some(2)),
-            Some(AppCommand::RunRepair {
+            Some(AppCommand::StartAutoRepair {
                 candidate_idx: 2,
                 ..
             })

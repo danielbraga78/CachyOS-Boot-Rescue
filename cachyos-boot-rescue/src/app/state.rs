@@ -39,6 +39,8 @@ pub enum AppState {
     ChrootActive,
     /// Tela de diagnóstico de bootloader.
     Diagnostic,
+    /// Tela de configuração do reparo automático (wizard).
+    RepairSetup { candidate_idx: usize },
     /// Tela de logs e relatórios.
     LogsReport,
     /// Revisão de um plano de reparo antes de qualquer execução.
