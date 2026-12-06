@@ -2,16 +2,15 @@
 
 ## Estado atual
 
-- Pacote: `cachyos-boot-rescue` `0.1.0-10`, arquitetura `x86_64`.
-- Pré-release: [`v0.1.0-test.9`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.9).
-- Fonte imutável: `source-v0.1.0-test.9.1`, SHA-256
-  `4052a2f7c7f1518871e0951b2e63cd44960b0a4b6bc881ac27bd426e0bfa6c51`.
-- SHA-256 do pacote local candidato:
-  `cf0200668779320629ea3ac67f77211dd694104cc112f51be0edb640671e9f92`.
-- SHA-256 do pacote publicado:
-  `2b974623eed59b44eff7bcf9f8381199360eb07260f256437c72828641f40d13`.
-- Workflow de release [47582971308](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47582971308)
-  passou; checksums publicados foram baixados e verificados.
+- Pacote candidato: `cachyos-boot-rescue` `0.1.1-1`, arquitetura `x86_64`.
+- Pré-release candidata: `v0.1.1-test.1`.
+- Fonte imutável: `source-v0.1.1-test.1.1`, SHA-256
+  `1db466dcf684094dda56054c878343daa98df920911f5032a31f5e526a18eccb`.
+- SHA-256 do pacote Arch local candidato:
+  `e8218c3174071ee8d1aca0601b3f49347e1ed193d647ea6a74041e5324f2e9bd`.
+- Build local, testes do pacote e `namcap` passaram; há somente os avisos
+  conhecidos de diretórios vazios e dependências implicitamente satisfeitas.
+- Workflow de release pendente.
 
 ## Build e verificações
 
@@ -20,7 +19,7 @@ Na pasta `packaging/`:
 ```bash
 makepkg --printsrcinfo | diff -u .SRCINFO -
 makepkg --cleanbuild --noconfirm --nodeps
-namcap PKGBUILD cachyos-boot-rescue-0.1.0-10-x86_64.pkg.tar.zst
+namcap PKGBUILD cachyos-boot-rescue-0.1.1-1-x86_64.pkg.tar.zst
 ```
 
 O pacote usa `cargo build --release --locked` e executa
