@@ -9,10 +9,12 @@ O escopo inicial das dez fases foi encerrado. O trabalho atual é debug e
 refinamento guiados por relatos reproduzíveis, evidências e testes focados.
 O projeto continua experimental: concluir o escopo inicial não certifica
 compatibilidade com layouts, firmware ou hardware não testados.
+
 ### Progresso do refinamento do fluxo de chroot e recuperação
 
-- **Escopo executado:** Fases 1 a 5 (04–05/12/2026); Fase 6 (auditoria final) em
-  andamento. Nada commitado: o diff aguarda revisão humana.
+- **Escopo executado:** Fases 1 a 6 concluídas; alterações revisadas e
+  incluídas na pré-release `v0.1.1-test.1`. Validação manual em VM descartável
+  continua pendente.
 - **Fase 2 — consistência de alvo:** `MountPlan::fingerprint()` +
   `SharedData.executed_plan_fingerprint`; reentrada no chroot e reparo
   exigem correspondência entre o plano exibido e o plano efetivamente
@@ -44,18 +46,17 @@ compatibilidade com layouts, firmware ou hardware não testados.
   colisão do plano vazio com 0 foi falsificado e virou teste guardião).
   Revalidação local: 676 testes, fmt/Clippy/build limpos.
 - **Pendências:** validação manual em VM descartável com mais de um alvo
-  candidato (roteiro no relatório da sessão) e revisão humana do diff antes
-  de qualquer commit. Documentação de módulos (`storage.md`, `chroot.md`)
-  atualizada para o comportamento efetivo.
+  candidato (roteiro no relatório da sessão). Documentação de módulos
+  (`storage.md`, `chroot.md`) atualizada para o comportamento efetivo.
 
 ### Reparo automático iniciado no diagnóstico (novo escopo)
 
 - **Fase 2 — Contrato RepairTarget e autorização:** `RepairTarget` vincula identidade da raiz, ESP, mountpoint, firmware/layout, bootloader; `RepairAuthorization` de uso único ligada ao alvo e reparadores permitidos; `RepairChoices` para escolhas explícitas do usuário.
 - **Fase 3 — Wizard de reparo:** tela `RepairSetupScreen` apresenta valores detectados (raiz, ESP, mountpoint ESP, bootloader) para confirmação explícita; tecla `y` autoriza e inicia fluxo automático via `StartAutoRepair`.
 - **Fase 4 — Orquestração automática:** `TaskManager::spawn_auto_repair` monta alvo, prepara chroot interno, executa diagnóstico com chroot, seleciona reparador compatível, executa preflight/backup/comandos/validação/rollback, limpa chroot e mounts — sem exigir chroot manual.
-- **Validações:** 679 testes, `cargo fmt --check`, Clippy `-D warnings`, `cargo build --locked` limpos (incl. MSRV Rust 1.99.0).
+- **Validações:** 701 testes, `cargo fmt --check`, Clippy `-D warnings`, `cargo build --locked` limpos (incl. MSRV Rust 1.99.0).
 - **Novos arquivos:** `src/repair/target.rs`, `src/ui/screens/repair_setup.rs`.
-- **Pendências:** validação manual em VM descartável com mais de um alvo candidato e revisão humana do diff antes de qualquer commit.
+- **Pendências:** validação manual em VM descartável com mais de um alvo candidato.
 
 ### Progresso do refinamento da TUI
 
@@ -139,10 +140,8 @@ compatibilidade com layouts, firmware ou hardware não testados.
     **MSRV Rust 1.99.0** (build e testes).
 
 A pré-release atual é
-[`v0.1.0-test.9`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.0-test.9),
-pacote Arch `cachyos-boot-rescue-0.1.0-10-x86_64.pkg.tar.zst`. Não há mudanças
-funcionais em relação à `v0.1.0-test.8`; a nova publicação atualiza o
-empacotamento de teste.
+[`v0.1.1-test.1`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.1-test.1),
+com pacote Arch `cachyos-boot-rescue-0.1.1-1-x86_64.pkg.tar.zst`.
 
 ## Pendências e limites técnicos
 
@@ -150,9 +149,10 @@ empacotamento de teste.
   UEFI descartável, reparo real e boot subsequente permanecem **não testados**.
 - Testes com imagens de filesystem, loop devices e mounts privilegiados
   permanecem **não testados**.
-- O contrato de reparo ainda tem diferenças do desenho aprovado: `BootloaderRepair`
-  expõe `apply(&mut Transaction)` e não há `RepairTarget`, capacidades
-  verificadas nem hash da ferramenta vinculado ao fingerprint.
+- O contrato de reparo ainda tem diferenças do desenho aprovado:
+  `BootloaderRepair` expõe `apply(&mut Transaction)`; capacidades das
+  ferramentas não são verificadas nem há hash da ferramenta vinculado ao
+  fingerprint de `RepairTarget`.
 - Documentação operacional específica para o motor de reparo, GRUB, Limine e
   initramfs ainda precisa acompanhar o comportamento efetivo do código.
 - Desbloqueio interativo de LUKS e publicação no AUR não fazem parte do
@@ -165,11 +165,16 @@ cenários sem evidência como `untested`.
 
 ## Validação mais recente
 
-- Candidato de release `0.1.1` validado localmente em 06/12/2026:
+- Pré-release [`v0.1.1-test.1`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.1-test.1)
+  publicada em 06/12/2026. Workflow
+  [47663415875](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47663415875)
+  passou; pacote Arch `0.1.1-1`, SHA-256
+  `78eac4c8c72119af3b83b0ea71f9627ff3903bccce7e5c244752424ffdc27971`.
+  Checksums SHA-256/SHA-512 foram baixados e verificados.
+- Validação local do release `0.1.1` em 06/12/2026:
   `cargo fmt --check`, Clippy (`-D warnings`), `cargo test --all-targets`
   (**701 testes**) e `cargo build --locked` passaram. **MSRV Rust 1.99.0**:
-  build e 701 testes passaram. A revisão humana do diff foi confirmada; a
-  publicação ainda está pendente.
+  build e 701 testes passaram.
 - Validação local em 05/12/2026 (pós-rodada de revisão): `cargo fmt --check`,
   Clippy (`-D warnings`), `cargo test --all-targets` (676 testes) e
   `cargo build --locked` passaram. Diff das Fases 1–5 do plano de

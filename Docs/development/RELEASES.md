@@ -12,7 +12,7 @@
 
 ## Release atual
 
-### Candidato de pré-release `v0.1.1-test.1`
+### Pré-release publicada `v0.1.1-test.1`
 
 - [x] Código-fonte revisado e commitado em `176993b`; versão Cargo `0.1.1`.
 - [x] Tag-fonte imutável `source-v0.1.1-test.1.1` publicada; SHA-256 do
@@ -23,7 +23,14 @@
   `e8218c3174071ee8d1aca0601b3f49347e1ed193d647ea6a74041e5324f2e9bd`.
 - [x] `namcap` sem erros; somente os avisos conhecidos de diretórios vazios e
   dependências implicitamente satisfeitas.
-- [ ] Workflow e pré-release pendentes.
+- [x] Workflow [47663415875](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47663415875)
+  passou integralmente.
+- [x] Pré-release publicada com pacote e checksums SHA-256/SHA-512; ambos
+  foram baixados e verificados.
+- [x] SHA-256 do pacote publicado:
+  `78eac4c8c72119af3b83b0ea71f9627ff3903bccce7e5c244752424ffdc27971`.
+- [x] SHA-512 do pacote publicado:
+  `9ad06cfc102c02870338bbc7b5552a89727106b05e81010f3b74b7c222a4059d5eb81b5206ef099b9f8bef8bd2c641896877f6cde9394b924d6880e99b7ec51`.
 
 ### Pré-release publicada `v0.1.0-test.9`
 
