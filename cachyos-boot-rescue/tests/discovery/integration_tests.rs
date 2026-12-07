@@ -6,7 +6,7 @@ use cachyos_boot_rescue::discovery::{CommandOutput, parse_lsblk_json};
 use cachyos_boot_rescue::discovery::{identify_esp_candidates, identify_linux_installations};
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn load_fixture(name: &str) -> String {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -35,13 +35,34 @@ fn test_full_discovery_sata_single_disk() {
     assert!(esps[0].is_boot_efi_mount);
 
     // Identifica instalações Linux
+    // O fixture tem sda2 (root, ext4) e sda3 (home, ext4) - ambos montados
     let linux_candidates = identify_linux_installations(&devices, &esps);
-    assert_eq!(linux_candidates.len(), 1);
+    assert_eq!(linux_candidates.len(), 2);
+
+    // Primeiro candidato (maior confiança): root em /dev/sda2
+    let root_candidate = linux_candidates
+        .iter()
+        .find(|c| c.root_device.path == Path::new("/dev/sda2"))
+        .expect("Candidato root não encontrado");
+    assert_eq!(root_candidate.root_device.path, Path::new("/dev/sda2"));
+    assert_eq!(root_candidate.boot_partitions.len(), 1);
     assert_eq!(
-        linux_candidates[0].root_device.path,
-        PathBuf::from("/dev/sda2")
+        root_candidate.boot_partitions[0].device.path,
+        Path::new("/dev/sda1")
     );
-    assert_eq!(linux_candidates[0].boot_partitions.len(), 1);
+
+    // Segundo candidato: home em /dev/sda3 (com ESP associada por mesmo disco pai)
+    let home_candidate = linux_candidates
+        .iter()
+        .find(|c| c.root_device.path == Path::new("/dev/sda3"))
+        .expect("Candidato home não encontrado");
+    assert_eq!(home_candidate.root_device.path, Path::new("/dev/sda3"));
+    // A ESP é associada por estar no mesmo disco pai
+    assert_eq!(home_candidate.boot_partitions.len(), 1);
+    assert_eq!(
+        home_candidate.boot_partitions[0].device.path,
+        Path::new("/dev/sda1")
+    );
 }
 
 #[test]
@@ -54,14 +75,40 @@ fn test_full_discovery_nvme_btrfs() {
     assert_eq!(esps[0].mountpoint, Some(PathBuf::from("/efi")));
 
     let linux_candidates = identify_linux_installations(&devices, &esps);
-    assert_eq!(linux_candidates.len(), 1);
-    let candidate = &linux_candidates[0];
-    assert_eq!(candidate.root_device.path, PathBuf::from("/dev/nvme0n1p2"));
+    // O fixture tem nvme0n1p2 (root, btrfs) e nvme0n1p3 (home, btrfs) - ambos montados
+    assert_eq!(linux_candidates.len(), 2);
+
+    // Candidato root
+    let root_candidate = linux_candidates
+        .iter()
+        .find(|c| c.root_device.path == Path::new("/dev/nvme0n1p2"))
+        .expect("Candidato root não encontrado");
+    assert_eq!(root_candidate.root_device.path, Path::new("/dev/nvme0n1p2"));
     assert_eq!(
-        candidate.root_filesystem.fstype,
+        root_candidate.root_filesystem.fstype,
         cachyos_boot_rescue::discovery::types::FilesystemType::Btrfs
     );
-    assert!(!candidate.boot_partitions.is_empty());
+    assert!(!root_candidate.boot_partitions.is_empty());
+    assert_eq!(
+        root_candidate.boot_partitions[0].device.path,
+        Path::new("/dev/nvme0n1p1")
+    );
+
+    // Candidato home (subvolume @home) - ESP associada por mesmo disco pai
+    let home_candidate = linux_candidates
+        .iter()
+        .find(|c| c.root_device.path == Path::new("/dev/nvme0n1p3"))
+        .expect("Candidato home não encontrado");
+    assert_eq!(home_candidate.root_device.path, Path::new("/dev/nvme0n1p3"));
+    assert_eq!(
+        home_candidate.root_filesystem.fstype,
+        cachyos_boot_rescue::discovery::types::FilesystemType::Btrfs
+    );
+    assert_eq!(home_candidate.boot_partitions.len(), 1);
+    assert_eq!(
+        home_candidate.boot_partitions[0].device.path,
+        Path::new("/dev/nvme0n1p1")
+    );
 }
 
 #[test]

@@ -14,26 +14,59 @@ use std::time::Duration;
 use tracing::{debug, warn};
 
 /// Estrutura para saída JSON do blkid.
+///
+/// O util-linux moderno (≥ 2.4x) emite a raiz `"blkid"`; fixtures antigos do
+/// projeto usavam `"blockdevices"`. Ambas as formas são aceitas.
 #[derive(Debug, Clone, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
 struct BlkidJson {
-    blockdevices: Vec<BlkidDevice>,
+    #[serde(default)]
+    blkid: Option<Vec<BlkidDevice>>,
+    #[serde(default)]
+    blockdevices: Option<Vec<BlkidDevice>>,
+}
+
+impl BlkidJson {
+    /// Lista de dispositivos na primeira chave raiz presente.
+    fn devices(self) -> Vec<BlkidDevice> {
+        self.blkid.or(self.blockdevices).unwrap_or_default()
+    }
 }
 
 /// Dispositivo individual no JSON do blkid.
+///
+/// O util-linux moderno identifica o dispositivo por `"device"`; fixtures
+/// antigos usavam `"name"`. Todos os campos são opcionais: entradas vazias
+/// (`{}`, típicas de execução sem privilégios de leitura) são ignoradas.
 #[derive(Debug, Clone, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
 struct BlkidDevice {
-    name: String,
-    #[serde(rename = "type")]
+    #[serde(default)]
+    device: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(rename = "type", default)]
     fstype: Option<String>,
+    #[serde(default)]
     uuid: Option<String>,
+    #[serde(default)]
     label: Option<String>,
+    #[serde(default)]
     partuuid: Option<String>,
     #[allow(dead_code)]
+    #[serde(default)]
     partlabel: Option<String>,
-    #[serde(rename = "subsystems")]
+    #[serde(default)]
     subsystems: Option<Vec<BlkidSubsystem>>,
+}
+
+impl BlkidDevice {
+    /// Nome resolvido do dispositivo (`"device"`, depois `"name"`).
+    fn resolved_name(&self) -> Option<String> {
+        self.device
+            .as_deref()
+            .or(self.name.as_deref())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    }
 }
 
 /// Subsistema (ex: LUKS).
@@ -255,14 +288,18 @@ pub fn parse_blkid_json(output: &CommandOutput) -> Result<HashMap<String, Filesy
         return Ok(HashMap::new());
     }
 
+    // A mensagem embute o detalhe do serde: o Display de `Error::Internal`
+    // não renderiza a causa, e sem o detalhe o log não permite diagnosticar
+    // diferenças de formato entre versões do util-linux.
     let blkid_json: BlkidJson = serde_json::from_str(&output.stdout)
-        .map_err(|e| Error::internal_with_source("Falha ao parsear JSON do blkid", e))?;
+        .map_err(|e| Error::internal(format!("Falha ao parsear JSON do blkid: {e}")))?;
 
     let mut result = HashMap::new();
-    for device in blkid_json.blockdevices {
-        let name = device.name.clone();
-        let info = parse_blkid_device(device);
-        result.insert(name, info);
+    for device in blkid_json.devices() {
+        if let Some(name) = device.resolved_name() {
+            let info = parse_blkid_device(device);
+            result.insert(name, info);
+        }
     }
 
     Ok(result)
@@ -441,6 +478,86 @@ mod tests {
         assert_eq!(info.fstype, FilesystemType::Luks);
         assert_eq!(info.subsystems_uuid, Some("inner-uuid".to_string()));
         assert_eq!(info.subsystems_type, Some("ext4".to_string()));
+    }
+
+    /// Formato real do util-linux 2.42.4 (`blkid -o json`): raiz `"blkid"` e
+    /// campo `"device"` — não `"blockdevices"`/`"name"`. Reproduz a falha da
+    /// VM de 06/12/2026 (saída válida, parse falhava) e de execuções sem
+    /// root (entradas vazias).
+    #[test]
+    fn test_parse_blkid_json_real_util_linux_root_key() {
+        let output = CommandOutput {
+            exit_code: 0,
+            stdout: r#"{
+   "blkid": [
+      {
+         "device": "test-esp.img",
+         "sec_type": "msdos",
+         "label_fatboot": "TESTEFI",
+         "label": "TESTEFI",
+         "uuid": "6721-755F",
+         "block_size": "512",
+         "type": "vfat"
+      }
+   ]
+}"#
+            .to_string(),
+            stderr: String::new(),
+            timed_out: false,
+        };
+        let result = parse_blkid_json(&output).unwrap();
+        assert_eq!(result.len(), 1);
+        let info = result.get("test-esp.img").unwrap();
+        assert_eq!(info.fstype, FilesystemType::Vfat);
+        assert_eq!(info.uuid, Some("6721-755F".to_string()));
+        assert_eq!(info.label, Some("TESTEFI".to_string()));
+    }
+
+    /// Entrada de partição real executada como root: campo `"device"` com
+    /// caminho completo, `partuuid` presente, campos extras ignorados.
+    #[test]
+    fn test_parse_blkid_json_real_format_partition_entry() {
+        let output = CommandOutput {
+            exit_code: 0,
+            stdout: r#"{"blkid":[{"device":"/dev/sda1","partuuid":"12345678-1234-1234-1234-123456789abc","uuid":"ABCD-1234","type":"vfat","label":"EFI"},{"device":"/dev/sda2","partuuid":"abcdefab-1234-1234-1234-abcdefabcdef","uuid":"root-uuid","type":"ext4"}]}"#.to_string(),
+            stderr: String::new(),
+            timed_out: false,
+        };
+        let result = parse_blkid_json(&output).unwrap();
+        assert_eq!(result.len(), 2);
+        let esp = result.get("/dev/sda1").unwrap();
+        assert_eq!(esp.fstype, FilesystemType::Vfat);
+        assert_eq!(
+            esp.partuuid,
+            Some("12345678-1234-1234-1234-123456789abc".to_string())
+        );
+        let root = result.get("/dev/sda2").unwrap();
+        assert_eq!(root.fstype, FilesystemType::Ext4);
+    }
+
+    /// Execução sem privilégios: blkid sai 0 com entradas vazias (`{}`).
+    /// Entradas sem dispositivo são ignoradas, não derrubam o parse.
+    #[test]
+    fn test_parse_blkid_json_skips_entries_without_device() {
+        let output = CommandOutput {
+            exit_code: 0,
+            stdout: r#"{
+   "blkid": [
+      {
+
+      },{
+
+      },{
+
+      }
+   ]
+}"#
+            .to_string(),
+            stderr: String::new(),
+            timed_out: false,
+        };
+        let result = parse_blkid_json(&output).unwrap();
+        assert!(result.is_empty());
     }
 
     #[test]

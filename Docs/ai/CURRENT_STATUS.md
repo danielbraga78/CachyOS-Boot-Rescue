@@ -51,10 +51,40 @@ compatibilidade com layouts, firmware ou hardware não testados.
 
 ### Reparo automático iniciado no diagnóstico (novo escopo)
 
+- **Correção do bloqueio de reparo para candidatos via metadados (06/12/2026,
+  com TDD):** relatório exportado de VM (sessão `e9d2ef03`) evidenciou que
+  candidato descoberto apenas via metadados (`boot_partitions` vazio) sempre
+  bloqueava o reparo com "A ESP montada não está associada à instalação
+  selecionada", mesmo com o plano executado e confirmado pelo usuário.
+  Correções: (1) `sync_mount_plan_into_report` adota a ESP do plano executado
+  por identidade — UUID/PARTUUID com fallback ao caminho, mesmo critério de
+  `device_identity_matches` da raiz; ESP desconhecida pela descoberta continua
+  bloqueando (fail-closed, teste guarda); (2) `identify_from_metadata`
+  associa a ESP irmã do mesmo disco pai (tipo GPT `EfiSystem`) em
+  `boot_partitions`; ESP de outro disco não é associada. Testes: 6 novos
+  (adoção por metadados, guarda, 2 de alias por UUID, associação positiva e
+  negativa em metadados), todos verificados em RED antes do GREEN.
+  Mudanças concorrentes de outra sessão do usuário (detecção de todos os fs
+  Linux montados, os-release em subvolumes Btrfs, testes de integração)
+  foram preservadas no diff.
+- **Dois bugs secundários resolvidos (07/12/2026, com TDD):** (1) parser do
+  blkid (`src/discovery/blkid.rs`) agora aceita o formato real do
+  util-linux 2.42.x — raiz `"blkid"` + campo `"device"` (antes exigia
+  `"blockdevices"`/`"name"`), entradas vazias de execução sem root são
+  ignoradas, e o erro embute o detalhe do serde; (2)
+  `ChrootManager::cleanup()` (`src/chroot/mod.rs`) não abandona mais
+  pseudo-fs (`/dev`, `/sys`, `/run`) quando `umount` falha com "target is
+  busy": retry de `umount -R`, fallback lazy `umount -l` e registro de
+  residuais por raiz para nova tentativa na próxima sessão; montagens
+  estrangeiras continuam intocadas. 8 testes novos (3 blkid, 5 chroot),
+  todos verificados em RED antes do GREEN.
+- **Pendência restante desta rodada:** validação manual do reparo na VM
+  descartável com mais de um alvo candidato (roteiro no relatório da
+  sessão).
 - **Fase 2 — Contrato RepairTarget e autorização:** `RepairTarget` vincula identidade da raiz, ESP, mountpoint, firmware/layout, bootloader; `RepairAuthorization` de uso único ligada ao alvo e reparadores permitidos; `RepairChoices` para escolhas explícitas do usuário.
 - **Fase 3 — Wizard de reparo:** tela `RepairSetupScreen` apresenta valores detectados (raiz, ESP, mountpoint ESP, bootloader) para confirmação explícita; tecla `y` autoriza e inicia fluxo automático via `StartAutoRepair`.
 - **Fase 4 — Orquestração automática:** `TaskManager::spawn_auto_repair` monta alvo, prepara chroot interno, executa diagnóstico com chroot, seleciona reparador compatível, executa preflight/backup/comandos/validação/rollback, limpa chroot e mounts — sem exigir chroot manual.
-- **Validações:** 701 testes, `cargo fmt --check`, Clippy `-D warnings`, `cargo build --locked` limpos (incl. MSRV Rust 1.99.0).
+- **Validações:** 715 testes, `cargo fmt --check`, Clippy `-D warnings`, `cargo build --locked` limpos (incl. MSRV Rust 1.99.0).
 - **Novos arquivos:** `src/repair/target.rs`, `src/ui/screens/repair_setup.rs`.
 - **Pendências:** validação manual em VM descartável com mais de um alvo candidato.
 
@@ -165,6 +195,11 @@ cenários sem evidência como `untested`.
 
 ## Validação mais recente
 
+- Validação local em 07/12/2026 (pós-correção do parser do blkid e da
+  limpeza de pseudo-fs no chroot): `cargo fmt --check`, Clippy (`-D
+  warnings`), `cargo test --all-targets` (**715 testes**) e
+  `cargo build --locked` passaram. **MSRV Rust 1.99.0**: build e 715
+  testes passaram. Diff pendente de revisão humana (nada commitado).
 - Pré-release [`v0.1.1-test.1`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.1-test.1)
   publicada em 06/12/2026. Workflow
   [47663415875](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47663415875)

@@ -52,6 +52,7 @@ Dois modos de detecção:
 - **Não considera partições swap como instalações candidatas**
 - Confiança baixa (15) por ser apenas metadados
 - O filesystem por si só (ex: ext4) **não** classifica a partição: é exigido o tipo de partição GPT correspondente
+- **Associação de ESP irmã (06/12/2026):** a partição ESP do **mesmo disco pai** (`parent` igual, tipo GPT `EfiSystem`) é associada ao candidato em `boot_partitions`, via `analyze_esp_candidate`. Sem isso, candidatos descobertos apenas por metadados ficavam sem ESP associada e o reparo automático era bloqueado ("A ESP montada não está associada à instalação selecionada"). ESPs de outros discos não são associadas.
 
 ### 5. `uefi.rs` - Detecção de Estado UEFI/BIOS
 

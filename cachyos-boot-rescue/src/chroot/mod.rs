@@ -6,9 +6,11 @@
 use crate::error::{Error, Result};
 use crate::storage::MountSession;
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tracing::{debug, info, warn};
 
@@ -64,6 +66,60 @@ const PSEUDO_FS: &[(&str, &str, &[&str])] = &[
     ("/run", "tmpfs", &["bind", "rbind"]),
 ];
 
+/// Tentativas de `umount -R` por pseudo-fs na limpeza antes do fallback lazy.
+const UNMOUNT_ATTEMPTS: u32 = 3;
+/// Espera entre tentativas de umount (busy transitório costuma passar).
+const UNMOUNT_RETRY_DELAY: Duration = Duration::from_millis(150);
+
+/// Registro de pseudo-fs que ficaram montados após falha de limpeza de uma
+/// sessão anterior deste aplicativo (ex.: `umount: target is busy`).
+///
+/// Sem este registro, a sessão seguinte classificava a montagem como
+/// "pré-existente" e nunca mais tentava desmontá-la — vazamento permanente
+/// observado em VM em 06/12/2026 (`/dev`, `/sys`, `/run` dentro do alvo).
+/// A chave é a raiz do alvo; os valores são os alvos de pseudo-fs resduais.
+static RESIDUAL_PSEUDO_MOUNTS: Mutex<Option<HashMap<PathBuf, Vec<PathBuf>>>> = Mutex::new(None);
+
+fn residual_registry() -> std::sync::MutexGuard<'static, Option<HashMap<PathBuf, Vec<PathBuf>>>> {
+    RESIDUAL_PSEUDO_MOUNTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Registra pseudo-fs que a limpeza não conseguiu desmontar.
+fn register_residual_pseudo_fs(root: &Path, targets: &[PathBuf]) {
+    let mut guard = residual_registry();
+    let map = guard.get_or_insert_with(HashMap::new);
+    let entry = map.entry(root.to_path_buf()).or_default();
+    for target in targets {
+        if !entry.contains(target) {
+            entry.push(target.clone());
+        }
+    }
+}
+
+/// Residuais conhecidos para a raiz (sem remover).
+fn residual_pseudo_fs(root: &Path) -> Vec<PathBuf> {
+    residual_registry()
+        .as_ref()
+        .and_then(|map| map.get(root))
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Remove um residual específico após desmontagem bem-sucedida.
+fn remove_residual_pseudo_fs(root: &Path, target: &Path) {
+    let mut guard = residual_registry();
+    if let Some(map) = guard.as_mut() {
+        if let Some(entry) = map.get_mut(root) {
+            entry.retain(|p| p != target);
+            if entry.is_empty() {
+                map.remove(root);
+            }
+        }
+    }
+}
+
 /// Rastreia montagens de pseudo-filesystems feitas pelo gerenciador.
 #[derive(Debug, Clone)]
 struct PseudoMount {
@@ -85,6 +141,8 @@ pub struct ChrootManager {
     mount_session: Option<MountSession>,
     /// Se o chroot foi preparado.
     prepared: bool,
+    /// Programa de desmontagem (padrão `umount`; injetável em testes).
+    unmount_program: OsString,
 }
 
 impl ChrootManager {
@@ -95,6 +153,7 @@ impl ChrootManager {
             pseudo_mounts: Vec::new(),
             mount_session: None,
             prepared: false,
+            unmount_program: OsString::from("umount"),
         }
     }
 
@@ -105,7 +164,70 @@ impl ChrootManager {
             pseudo_mounts: Vec::new(),
             mount_session: Some(mount_session),
             prepared: false,
+            unmount_program: OsString::from("umount"),
         }
+    }
+
+    /// Desmonta recursivamente um alvo com tentativas limitadas.
+    ///
+    /// Trata "not mounted" como sucesso (idempotência). Retorna o último
+    /// stderr quando todas as tentativas falham.
+    fn unmount_recursive_with(
+        program: &std::ffi::OsStr,
+        target: &Path,
+    ) -> std::result::Result<(), String> {
+        let mut last_stderr = String::new();
+        for attempt in 1..=UNMOUNT_ATTEMPTS {
+            let output = Command::new(program)
+                .arg("-R")
+                .arg(target)
+                .output()
+                .map_err(|e| format!("falha ao executar umount: {e}"))?;
+
+            if output.status.success() {
+                return Ok(());
+            }
+
+            last_stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            if last_stderr.contains("not mounted") || last_stderr.contains("não montado") {
+                return Ok(());
+            }
+
+            if attempt < UNMOUNT_ATTEMPTS {
+                debug!(
+                    target = %target.display(),
+                    attempt,
+                    stderr = %last_stderr,
+                    "umount falhou; tentando novamente"
+                );
+                std::thread::sleep(UNMOUNT_RETRY_DELAY);
+            }
+        }
+        Err(last_stderr)
+    }
+
+    /// Último recurso: desmontagem lazy (`umount -l`), que destaca a árvore
+    /// do namespace imediatamente; o kernel conclui quando as referências
+    /// caem. Aplicável somente a pseudo-fs montados por este aplicativo.
+    fn lazy_detach_with(
+        program: &std::ffi::OsStr,
+        target: &Path,
+    ) -> std::result::Result<(), String> {
+        let output = Command::new(program)
+            .arg("-l")
+            .arg(target)
+            .output()
+            .map_err(|e| format!("falha ao executar umount -l: {e}"))?;
+
+        if output.status.success() {
+            return Ok(());
+        }
+
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        if stderr.contains("not mounted") || stderr.contains("não montado") {
+            return Ok(());
+        }
+        Err(stderr)
     }
 
     /// Retorna o ponto de montagem raiz.
@@ -439,6 +561,11 @@ impl ChrootManager {
 
     /// Desmonta pseudo-filesystems e limpa.
     /// Retorna erro se alguma desmontagem falhar.
+    ///
+    /// Montagens que resistirem às tentativas (retry + lazy detach) ficam
+    /// registradas como residuais da raiz: a próxima sessão de chroot sobre
+    /// a mesma raiz tenta desmontá-las novamente, em vez de classificá-las
+    /// como "pré-existentes" intocáveis (vazamento permanente).
     pub fn cleanup(&mut self) -> Result<()> {
         if !self.prepared {
             return Ok(());
@@ -446,36 +573,80 @@ impl ChrootManager {
 
         info!("Limpando ambiente chroot");
 
-        let mut errors = Vec::new();
+        // Residuais de sessões anteriores sobre esta raiz são nossos: a
+        // classificação "pré-existente" do prepare não deve impedi-los de
+        // serem limpos agora.
+        let residuals = residual_pseudo_fs(&self.root_mount);
+        for mount in &mut self.pseudo_mounts {
+            if !mount.mounted_by_manager && residuals.contains(&mount.target_path) {
+                mount.mounted_by_manager = true;
+            }
+        }
 
-        // Desmonta em ordem inversa
-        for mount in self.pseudo_mounts.iter().rev() {
+        // Ordem inversa de montagem; residuais ausentes do rastreamento
+        // (defesa contra lacuna de registro) entram ao final.
+        let mut worklist: Vec<PseudoMount> = self.pseudo_mounts.iter().rev().cloned().collect();
+        for path in &residuals {
+            if !worklist.iter().any(|mount| &mount.target_path == path) {
+                worklist.push(PseudoMount {
+                    target_path: path.clone(),
+                    source: String::new(),
+                    mounted_by_manager: true,
+                });
+            }
+        }
+
+        let mut errors = Vec::new();
+        let mut cleaned_residuals = Vec::new();
+        let mut failed_paths = Vec::new();
+
+        for mount in &worklist {
             if !mount.mounted_by_manager {
                 debug!(mount_point = %mount.target_path.display(), "Pulando desmontagem de pseudo-fs pré-existente");
                 continue;
             }
 
-            let mut cmd = Command::new("umount");
-            cmd.arg("-R").arg(&mount.target_path);
-
             debug!(mount_point = %mount.target_path.display(), "Desmontando pseudo-filesystem");
 
-            let output = cmd
-                .output()
-                .map_err(|e| Error::internal_with_source("Falha ao executar umount", e))?;
+            let outcome = Self::unmount_recursive_with(&self.unmount_program, &mount.target_path)
+                .or_else(|stderr| {
+                    warn!(
+                        mount_point = %mount.target_path.display(),
+                        stderr = %stderr,
+                        "umount persistiu após tentativas; tentando desmontagem lazy"
+                    );
+                    Self::lazy_detach_with(&self.unmount_program, &mount.target_path)
+                });
 
-            if !output.status.success() {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                // Ignora se já não estiver montado
-                if !stderr.contains("not mounted") && !stderr.contains("não montado") {
+            match outcome {
+                Ok(()) => {
+                    if residuals.contains(&mount.target_path) {
+                        cleaned_residuals.push(mount.target_path.clone());
+                    }
+                }
+                Err(stderr) => {
                     errors.push(format!(
                         "Falha ao desmontar {}: {}",
                         mount.target_path.display(),
                         stderr
                     ));
-                    warn!(mount_point = %mount.target_path.display(), stderr = %stderr, "Falha ao desmontar pseudo-fs");
+                    failed_paths.push(mount.target_path.clone());
+                    warn!(
+                        mount_point = %mount.target_path.display(),
+                        stderr = %stderr,
+                        "Falha ao desmontar pseudo-fs; registrado para nova tentativa na próxima sessão"
+                    );
                 }
             }
+        }
+
+        for path in cleaned_residuals {
+            remove_residual_pseudo_fs(&self.root_mount, &path);
+        }
+
+        // Falhas ficam registradas como residuais para a próxima sessão.
+        if !failed_paths.is_empty() {
+            register_residual_pseudo_fs(&self.root_mount, &failed_paths);
         }
 
         self.pseudo_mounts.clear();
@@ -483,7 +654,7 @@ impl ChrootManager {
 
         if !errors.is_empty() {
             Err(Error::internal(format!(
-                "Erros na limpeza do chroot: {}",
+                "Erros na limpeza do chroot (pseudo-fs residual registrado para nova tentativa): {}",
                 errors.join("; ")
             )))
         } else {
@@ -605,6 +776,201 @@ mod tests {
         let manager = ChrootManager::new(root.clone());
         assert_eq!(manager.root_mount(), root);
         assert!(!manager.is_prepared());
+    }
+
+    /// Script fake de `umount` para testar o ciclo de limpeza sem tocar em
+    /// montagens reais. O log de chamadas e o contador ficam no diretório do
+    /// próprio script (um tempdir por teste).
+    fn fake_umount(dir: &std::path::Path, behavior: &str) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+
+        let script = dir.join("umount");
+        let body = match behavior {
+            // Falha com "busy" nas duas primeiras chamadas, sucesso depois.
+            "busy-twice" => {
+                r#"#!/bin/sh
+d=$(dirname "$0")
+echo "$@" >> "$d/calls.log"
+n=$(cat "$d/count" 2>/dev/null || echo 0)
+n=$((n+1)); echo "$n" > "$d/count"
+if [ "$n" -le 2 ]; then echo "umount: target is busy" >&2; exit 1; fi
+exit 0
+"#
+            }
+            // Sempre falha com "busy" (nem -R nem -l resolvem).
+            "always-busy" => {
+                r#"#!/bin/sh
+d=$(dirname "$0")
+echo "$@" >> "$d/calls.log"
+echo "umount: target is busy" >&2
+exit 1
+"#
+            }
+            // -R sempre falha; -l (lazy) resolve.
+            "lazy-works" => {
+                r#"#!/bin/sh
+d=$(dirname "$0")
+echo "$@" >> "$d/calls.log"
+case "$1" in
+  -R) echo "umount: target is busy" >&2; exit 1 ;;
+  -l) exit 0 ;;
+esac
+exit 1
+"#
+            }
+            // Sempre sucesso.
+            "always-ok" => {
+                r#"#!/bin/sh
+d=$(dirname "$0")
+echo "$@" >> "$d/calls.log"
+exit 0
+"#
+            }
+            _ => panic!("comportamento desconhecido: {behavior}"),
+        };
+        std::fs::write(&script, body).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    fn pseudo_mount_entry(target: &std::path::Path, ours: bool) -> PseudoMount {
+        PseudoMount {
+            target_path: target.to_path_buf(),
+            source: String::new(),
+            mounted_by_manager: ours,
+        }
+    }
+
+    #[test]
+    fn cleanup_retries_umount_before_giving_up() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("root");
+        std::fs::create_dir_all(&root).unwrap();
+        let script = fake_umount(dir.path(), "busy-twice");
+
+        let mut manager = ChrootManager::new(root.clone());
+        manager.prepared = true;
+        manager.unmount_program = script.into_os_string();
+        let dev = root.join("dev");
+        manager.pseudo_mounts.push(pseudo_mount_entry(&dev, true));
+
+        let result = manager.cleanup();
+        assert!(
+            result.is_ok(),
+            "retry deveria resolver busy transitório: {result:?}"
+        );
+
+        let calls = std::fs::read_to_string(dir.path().join("calls.log")).unwrap();
+        assert_eq!(calls.lines().count(), 3, "3 tentativas: {calls}");
+    }
+
+    #[test]
+    fn cleanup_registers_residual_when_umount_keeps_failing() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("root");
+        std::fs::create_dir_all(&root).unwrap();
+        let script = fake_umount(dir.path(), "always-busy");
+
+        let mut manager = ChrootManager::new(root.clone());
+        manager.prepared = true;
+        manager.unmount_program = script.into_os_string();
+        let dev = root.join("dev");
+        manager.pseudo_mounts.push(pseudo_mount_entry(&dev, true));
+
+        let result = manager.cleanup();
+        assert!(result.is_err(), "falha persistente deve retornar erro");
+
+        let residuals = residual_pseudo_fs(&root);
+        assert_eq!(
+            residuals,
+            vec![dev],
+            "montagem falha deve ficar registrada para retry"
+        );
+    }
+
+    #[test]
+    fn cleanup_unmounts_residual_from_previous_session() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("root");
+        std::fs::create_dir_all(&root).unwrap();
+        let script = fake_umount(dir.path(), "always-ok");
+        let dev = root.join("dev");
+
+        // Estado da 2ª sessão (gen-2): prepare marcou o residual pré-existente
+        // como mounted_by_manager=false; o registro da sessão anterior o
+        // conhece como nosso.
+        register_residual_pseudo_fs(&root, std::slice::from_ref(&dev));
+
+        let mut manager = ChrootManager::new(root.clone());
+        manager.prepared = true;
+        manager.unmount_program = script.into_os_string();
+        manager.pseudo_mounts.push(pseudo_mount_entry(&dev, false));
+
+        let result = manager.cleanup();
+        assert!(result.is_ok(), "residual nosso deve ser limpo: {result:?}");
+
+        let calls = std::fs::read_to_string(dir.path().join("calls.log")).unwrap();
+        assert!(
+            calls.contains(&dev.to_string_lossy().to_string()),
+            "deve desmontar o residual: {calls}"
+        );
+        assert!(
+            residual_pseudo_fs(&root).is_empty(),
+            "residual limpo deve sair do registro"
+        );
+    }
+
+    #[test]
+    fn cleanup_lazy_detaches_when_retries_are_exhausted() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("root");
+        std::fs::create_dir_all(&root).unwrap();
+        let script = fake_umount(dir.path(), "lazy-works");
+
+        let mut manager = ChrootManager::new(root.clone());
+        manager.prepared = true;
+        manager.unmount_program = script.into_os_string();
+        let dev = root.join("dev");
+        manager.pseudo_mounts.push(pseudo_mount_entry(&dev, true));
+
+        let result = manager.cleanup();
+        assert!(
+            result.is_ok(),
+            "lazy detach deve resolver busy persistente: {result:?}"
+        );
+
+        let calls = std::fs::read_to_string(dir.path().join("calls.log")).unwrap();
+        assert!(
+            calls.contains("-l"),
+            "deve tentar umount -l como último recurso: {calls}"
+        );
+        assert!(residual_pseudo_fs(&root).is_empty());
+    }
+
+    #[test]
+    fn cleanup_still_skips_foreign_preexisting_mounts() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("root");
+        std::fs::create_dir_all(&root).unwrap();
+        let script = fake_umount(dir.path(), "always-ok");
+
+        let mut manager = ChrootManager::new(root.clone());
+        manager.prepared = true;
+        manager.unmount_program = script.into_os_string();
+        let dev = root.join("dev");
+        // Pré-existente genuíno: não foi montado por nós e não está no
+        // registro de residuais.
+        manager.pseudo_mounts.push(pseudo_mount_entry(&dev, false));
+
+        let result = manager.cleanup();
+        assert!(result.is_ok());
+
+        let calls_log = dir.path().join("calls.log");
+        assert!(
+            !calls_log.exists(),
+            "montagem estranha deve continuar intocada"
+        );
+        assert!(residual_pseudo_fs(&root).is_empty());
     }
 
     #[test]

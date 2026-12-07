@@ -372,10 +372,10 @@ impl TaskManager {
             .ok_or_else(|| {
                 Error::validation("O plano executado não contém a raiz montada", None)
             })?;
-        let candidate = report
+        let candidate_idx = report
             .linux_candidates
-            .iter_mut()
-            .find(|candidate| candidate.root_device.path.as_path() == root_device.as_path())
+            .iter()
+            .position(|candidate| candidate.root_device.path.as_path() == root_device.as_path())
             .ok_or_else(|| {
                 Error::validation(
                     "A raiz montada não corresponde a uma instalação descoberta",
@@ -383,6 +383,7 @@ impl TaskManager {
                 )
             })?;
 
+        let candidate = &mut report.linux_candidates[candidate_idx];
         for partition in &mut candidate.boot_partitions {
             partition.mountpoint = None;
             partition.device.mountpoint = None;
@@ -402,16 +403,41 @@ impl TaskManager {
         {
             match entry.mount_type {
                 MountType::Esp => {
-                    let partition = candidate
+                    // Tenta encontrar a ESP nas boot_partitions do candidato
+                    // por identidade (UUID/PARTUUID com fallback ao caminho),
+                    // mesmo critério de `device_identity_matches` da raiz:
+                    // caminhos podem ser aliases válidos do mesmo dispositivo.
+                    let partition_opt = candidate
                         .boot_partitions
                         .iter_mut()
-                        .find(|partition| partition.device.path == entry.device_path)
-                        .ok_or_else(|| {
-                            Error::validation(
-                                "A ESP montada não está associada à instalação selecionada",
-                                Some(entry.device_path.display().to_string()),
-                            )
-                        })?;
+                        .find(|partition| device_identity_matches(entry, &partition.device));
+
+                    let partition = if let Some(p) = partition_opt {
+                        p
+                    } else {
+                        // Se não encontrou nas boot_partitions, tenta adotar da descoberta (esp_candidates)
+                        // Isso permite que candidatos apenas via metadados (sem boot_partitions) adotem
+                        // a ESP montada explicitamente no plano, desde que a descoberta a conheça.
+                        let esp_from_discovery = report
+                            .esp_candidates
+                            .iter()
+                            .find(|esp| device_identity_matches(entry, &esp.device))
+                            .cloned();
+
+                        match esp_from_discovery {
+                            Some(esp) => {
+                                candidate.boot_partitions.push(esp);
+                                candidate.boot_partitions.last_mut().unwrap()
+                            }
+                            None => {
+                                return Err(Error::validation(
+                                    "A ESP montada não está associada à instalação selecionada",
+                                    Some(entry.device_path.display().to_string()),
+                                ));
+                            }
+                        }
+                    };
+
                     partition.mountpoint = Some(entry.mount_point.clone());
                     partition.device.mountpoint = Some(entry.mount_point.clone());
                     partition.device.mountpoints = vec![entry.mount_point.clone()];
@@ -1877,6 +1903,445 @@ mod tests {
         assert_eq!(esp.device.mountpoint.as_deref(), Some(Path::new("/efi")));
         assert!(esp.is_boot_efi_mount);
         assert!(!esp.is_boot_mount);
+    }
+
+    /// Reprodução da VM (06/12/2026): candidato descoberto apenas via
+    /// metadados tem `boot_partitions` vazio, mas o plano executado montou a
+    /// ESP escolhida explicitamente pelo usuário. O relatório de alvo deve
+    /// adotar a ESP executada por identidade em vez de bloquear o reparo.
+    #[test]
+    fn target_report_adopts_executed_plan_esp_for_metadata_candidate() {
+        let root_device = block_device("/dev/sda2", FilesystemType::Ext4);
+        let esp_device = block_device("/dev/sda1", FilesystemType::Vfat);
+        let candidate = LinuxInstallationCandidate {
+            root_device: root_device.clone(),
+            root_filesystem: FilesystemInfo {
+                fstype: FilesystemType::Ext4,
+                uuid: None,
+                label: None,
+                partuuid: None,
+                version: None,
+                subsystems_uuid: None,
+                subsystems_type: None,
+            },
+            boot_partitions: Vec::new(),
+            additional_partitions: Vec::new(),
+            distribution: None,
+            version: None,
+            distribution_id: None,
+            kernel_paths: Vec::new(),
+            initramfs_paths: Vec::new(),
+            has_fstab: false,
+            fstab_content: None,
+            has_os_release: false,
+            is_btrfs_subvolume: false,
+            btrfs_subvolume: None,
+            confidence: 15,
+            reasons: vec!["Partição Linux detectada via metadados".to_string()],
+        };
+        let esp_candidate = EspCandidate {
+            device: esp_device.clone(),
+            filesystem: FilesystemInfo {
+                fstype: FilesystemType::Vfat,
+                uuid: None,
+                label: None,
+                partuuid: None,
+                version: None,
+                subsystems_uuid: None,
+                subsystems_type: None,
+            },
+            mountpoint: None,
+            is_boot_efi_mount: false,
+            is_boot_mount: false,
+            size: 1024 * 1024,
+            free_space: None,
+            confidence: 75,
+            reasons: Vec::new(),
+        };
+        let report = DiscoveryReport {
+            timestamp: Utc::now(),
+            session_id: "metadata-esp-adoption-test".to_string(),
+            uefi_state: UefiState::Uefi,
+            devices: vec![root_device, esp_device],
+            esp_candidates: vec![esp_candidate],
+            linux_candidates: vec![candidate],
+            diagnostics: Vec::<DiscoveryDiagnostic>::new(),
+            lsblk_version: None,
+            blkid_version: None,
+        };
+        let mut mount_plan = MountPlan::new();
+        mount_plan.entries = vec![
+            MountPlanEntry {
+                mount_type: MountType::Root,
+                device_path: PathBuf::from("/dev/sda2"),
+                mount_point: PathBuf::from("/"),
+                fs_type: FilesystemType::Ext4,
+                options: "defaults".to_string(),
+                is_btrfs_subvolume: false,
+                subvolume: None,
+                subvolume_ref: None,
+                status: MountEntryStatus::Planned,
+                source_device: None,
+                fstab_entry: None,
+                dependencies: Vec::new(),
+                error: None,
+            },
+            MountPlanEntry {
+                mount_type: MountType::Esp,
+                device_path: PathBuf::from("/dev/sda1"),
+                mount_point: PathBuf::from("/boot/efi"),
+                fs_type: FilesystemType::Vfat,
+                options: "umask=0077".to_string(),
+                is_btrfs_subvolume: false,
+                subvolume: None,
+                subvolume_ref: None,
+                status: MountEntryStatus::Planned,
+                source_device: None,
+                fstab_entry: None,
+                dependencies: vec![PathBuf::from("/")],
+                error: None,
+            },
+        ];
+        let (_, command_rx) = command_channel(COMMAND_CHANNEL_BUFFER);
+        let (event_tx, _) = event_channel(EVENT_CHANNEL_BUFFER);
+        let manager = TaskManager::new(command_rx, event_tx);
+        *manager.discovery_report.lock().unwrap() = Some(report);
+        *manager.active_mount_plan.lock().unwrap() = Some(mount_plan);
+
+        let report = match manager.target_discovery_report() {
+            Ok(report) => report,
+            Err(error) => panic!("a ESP executada deveria ser adotada: {error}"),
+        };
+        assert_eq!(report.linux_candidates[0].boot_partitions.len(), 1);
+        let esp = &report.linux_candidates[0].boot_partitions[0];
+        assert_eq!(esp.device.path, PathBuf::from("/dev/sda1"));
+        assert_eq!(esp.mountpoint.as_deref(), Some(Path::new("/boot/efi")));
+        assert_eq!(
+            esp.device.mountpoint.as_deref(),
+            Some(Path::new("/boot/efi"))
+        );
+        assert!(esp.is_boot_efi_mount);
+        assert!(!esp.is_boot_mount);
+    }
+
+    /// Guarda: ESP executada que a descoberta não conhece (não está em
+    /// `boot_partitions` nem em `esp_candidates`) continua bloqueando o
+    /// reparo — a adoção por identidade não pode silenciar alvo desconhecido.
+    #[test]
+    fn target_report_still_blocks_esp_unknown_to_discovery() {
+        let root_device = block_device("/dev/sda2", FilesystemType::Ext4);
+        let candidate = LinuxInstallationCandidate {
+            root_device: root_device.clone(),
+            root_filesystem: FilesystemInfo {
+                fstype: FilesystemType::Ext4,
+                uuid: None,
+                label: None,
+                partuuid: None,
+                version: None,
+                subsystems_uuid: None,
+                subsystems_type: None,
+            },
+            boot_partitions: Vec::new(),
+            additional_partitions: Vec::new(),
+            distribution: None,
+            version: None,
+            distribution_id: None,
+            kernel_paths: Vec::new(),
+            initramfs_paths: Vec::new(),
+            has_fstab: false,
+            fstab_content: None,
+            has_os_release: false,
+            is_btrfs_subvolume: false,
+            btrfs_subvolume: None,
+            confidence: 15,
+            reasons: Vec::new(),
+        };
+        let report = DiscoveryReport {
+            timestamp: Utc::now(),
+            session_id: "unknown-esp-guard-test".to_string(),
+            uefi_state: UefiState::Uefi,
+            devices: vec![root_device],
+            esp_candidates: Vec::new(),
+            linux_candidates: vec![candidate],
+            diagnostics: Vec::<DiscoveryDiagnostic>::new(),
+            lsblk_version: None,
+            blkid_version: None,
+        };
+        let mut mount_plan = MountPlan::new();
+        mount_plan.entries = vec![
+            MountPlanEntry {
+                mount_type: MountType::Root,
+                device_path: PathBuf::from("/dev/sda2"),
+                mount_point: PathBuf::from("/"),
+                fs_type: FilesystemType::Ext4,
+                options: "defaults".to_string(),
+                is_btrfs_subvolume: false,
+                subvolume: None,
+                subvolume_ref: None,
+                status: MountEntryStatus::Planned,
+                source_device: None,
+                fstab_entry: None,
+                dependencies: Vec::new(),
+                error: None,
+            },
+            MountPlanEntry {
+                mount_type: MountType::Esp,
+                device_path: PathBuf::from("/dev/sda1"),
+                mount_point: PathBuf::from("/boot/efi"),
+                fs_type: FilesystemType::Vfat,
+                options: "umask=0077".to_string(),
+                is_btrfs_subvolume: false,
+                subvolume: None,
+                subvolume_ref: None,
+                status: MountEntryStatus::Planned,
+                source_device: None,
+                fstab_entry: None,
+                dependencies: vec![PathBuf::from("/")],
+                error: None,
+            },
+        ];
+        let (_, command_rx) = command_channel(COMMAND_CHANNEL_BUFFER);
+        let (event_tx, _) = event_channel(EVENT_CHANNEL_BUFFER);
+        let manager = TaskManager::new(command_rx, event_tx);
+        *manager.discovery_report.lock().unwrap() = Some(report);
+        *manager.active_mount_plan.lock().unwrap() = Some(mount_plan);
+
+        let error = manager
+            .target_discovery_report()
+            .expect_err("ESP desconhecida pela descoberta deve bloquear o relatório de alvo");
+        assert!(
+            error
+                .to_string()
+                .contains("A ESP montada não está associada à instalação selecionada")
+        );
+    }
+
+    /// Alias válido (`/dev/disk/by-uuid/...` vs nó em `/dev`): a adoção deve
+    /// casar por identidade (UUID), não por caminho textual — mesmo critério
+    /// de `device_identity_matches` usado para a raiz.
+    #[test]
+    fn target_report_adopts_esp_by_uuid_when_plan_uses_alias_path() {
+        let root_device = block_device("/dev/sda2", FilesystemType::Ext4);
+        let mut esp_device = block_device("/dev/nvme0n1p1", FilesystemType::Vfat);
+        esp_device.uuid = Some("fat-uuid-01".to_string());
+        let mut source_device = block_device("/dev/disk/by-uuid/fat-uuid-01", FilesystemType::Vfat);
+        source_device.uuid = Some("fat-uuid-01".to_string());
+        let candidate = LinuxInstallationCandidate {
+            root_device: root_device.clone(),
+            root_filesystem: FilesystemInfo {
+                fstype: FilesystemType::Ext4,
+                uuid: None,
+                label: None,
+                partuuid: None,
+                version: None,
+                subsystems_uuid: None,
+                subsystems_type: None,
+            },
+            boot_partitions: Vec::new(),
+            additional_partitions: Vec::new(),
+            distribution: None,
+            version: None,
+            distribution_id: None,
+            kernel_paths: Vec::new(),
+            initramfs_paths: Vec::new(),
+            has_fstab: false,
+            fstab_content: None,
+            has_os_release: false,
+            is_btrfs_subvolume: false,
+            btrfs_subvolume: None,
+            confidence: 15,
+            reasons: Vec::new(),
+        };
+        let esp_candidate = EspCandidate {
+            device: esp_device.clone(),
+            filesystem: FilesystemInfo {
+                fstype: FilesystemType::Vfat,
+                uuid: Some("fat-uuid-01".to_string()),
+                label: None,
+                partuuid: None,
+                version: None,
+                subsystems_uuid: None,
+                subsystems_type: None,
+            },
+            mountpoint: None,
+            is_boot_efi_mount: false,
+            is_boot_mount: false,
+            size: 1024 * 1024,
+            free_space: None,
+            confidence: 75,
+            reasons: Vec::new(),
+        };
+        let report = DiscoveryReport {
+            timestamp: Utc::now(),
+            session_id: "alias-esp-adoption-test".to_string(),
+            uefi_state: UefiState::Uefi,
+            devices: vec![root_device, esp_device],
+            esp_candidates: vec![esp_candidate],
+            linux_candidates: vec![candidate],
+            diagnostics: Vec::<DiscoveryDiagnostic>::new(),
+            lsblk_version: None,
+            blkid_version: None,
+        };
+        let mut mount_plan = MountPlan::new();
+        mount_plan.entries = vec![
+            MountPlanEntry {
+                mount_type: MountType::Root,
+                device_path: PathBuf::from("/dev/sda2"),
+                mount_point: PathBuf::from("/"),
+                fs_type: FilesystemType::Ext4,
+                options: "defaults".to_string(),
+                is_btrfs_subvolume: false,
+                subvolume: None,
+                subvolume_ref: None,
+                status: MountEntryStatus::Planned,
+                source_device: None,
+                fstab_entry: None,
+                dependencies: Vec::new(),
+                error: None,
+            },
+            MountPlanEntry {
+                mount_type: MountType::Esp,
+                device_path: PathBuf::from("/dev/disk/by-uuid/fat-uuid-01"),
+                mount_point: PathBuf::from("/boot/efi"),
+                fs_type: FilesystemType::Vfat,
+                options: "umask=0077".to_string(),
+                is_btrfs_subvolume: false,
+                subvolume: None,
+                subvolume_ref: None,
+                status: MountEntryStatus::Planned,
+                source_device: Some(source_device),
+                fstab_entry: None,
+                dependencies: vec![PathBuf::from("/")],
+                error: None,
+            },
+        ];
+        let (_, command_rx) = command_channel(COMMAND_CHANNEL_BUFFER);
+        let (event_tx, _) = event_channel(EVENT_CHANNEL_BUFFER);
+        let manager = TaskManager::new(command_rx, event_tx);
+        *manager.discovery_report.lock().unwrap() = Some(report);
+        *manager.active_mount_plan.lock().unwrap() = Some(mount_plan);
+
+        let report = match manager.target_discovery_report() {
+            Ok(report) => report,
+            Err(error) => panic!("a ESP deveria ser adotada por UUID: {error}"),
+        };
+        assert_eq!(report.linux_candidates[0].boot_partitions.len(), 1);
+        let esp = &report.linux_candidates[0].boot_partitions[0];
+        assert_eq!(esp.device.uuid.as_deref(), Some("fat-uuid-01"));
+        assert_eq!(esp.mountpoint.as_deref(), Some(Path::new("/boot/efi")));
+    }
+
+    /// ESP já presente em `boot_partitions` sob caminho distinto do plano
+    /// (alias): deve casar por UUID sem duplicar adoção.
+    #[test]
+    fn target_report_matches_existing_esp_by_uuid_not_path() {
+        let root_device = block_device("/dev/sda2", FilesystemType::Ext4);
+        let mut esp_device = block_device("/dev/nvme0n1p1", FilesystemType::Vfat);
+        esp_device.uuid = Some("fat-uuid-01".to_string());
+        let mut source_device = block_device("/dev/disk/by-uuid/fat-uuid-01", FilesystemType::Vfat);
+        source_device.uuid = Some("fat-uuid-01".to_string());
+        let candidate = LinuxInstallationCandidate {
+            root_device: root_device.clone(),
+            root_filesystem: FilesystemInfo {
+                fstype: FilesystemType::Ext4,
+                uuid: None,
+                label: None,
+                partuuid: None,
+                version: None,
+                subsystems_uuid: None,
+                subsystems_type: None,
+            },
+            boot_partitions: vec![EspCandidate {
+                device: esp_device.clone(),
+                filesystem: FilesystemInfo {
+                    fstype: FilesystemType::Vfat,
+                    uuid: Some("fat-uuid-01".to_string()),
+                    label: None,
+                    partuuid: None,
+                    version: None,
+                    subsystems_uuid: None,
+                    subsystems_type: None,
+                },
+                mountpoint: None,
+                is_boot_efi_mount: false,
+                is_boot_mount: false,
+                size: 1024 * 1024,
+                free_space: None,
+                confidence: 75,
+                reasons: Vec::new(),
+            }],
+            additional_partitions: Vec::new(),
+            distribution: None,
+            version: None,
+            distribution_id: None,
+            kernel_paths: Vec::new(),
+            initramfs_paths: Vec::new(),
+            has_fstab: false,
+            fstab_content: None,
+            has_os_release: false,
+            is_btrfs_subvolume: false,
+            btrfs_subvolume: None,
+            confidence: 15,
+            reasons: Vec::new(),
+        };
+        let report = DiscoveryReport {
+            timestamp: Utc::now(),
+            session_id: "alias-esp-existing-test".to_string(),
+            uefi_state: UefiState::Uefi,
+            devices: vec![root_device, esp_device],
+            esp_candidates: Vec::new(),
+            linux_candidates: vec![candidate],
+            diagnostics: Vec::<DiscoveryDiagnostic>::new(),
+            lsblk_version: None,
+            blkid_version: None,
+        };
+        let mut mount_plan = MountPlan::new();
+        mount_plan.entries = vec![
+            MountPlanEntry {
+                mount_type: MountType::Root,
+                device_path: PathBuf::from("/dev/sda2"),
+                mount_point: PathBuf::from("/"),
+                fs_type: FilesystemType::Ext4,
+                options: "defaults".to_string(),
+                is_btrfs_subvolume: false,
+                subvolume: None,
+                subvolume_ref: None,
+                status: MountEntryStatus::Planned,
+                source_device: None,
+                fstab_entry: None,
+                dependencies: Vec::new(),
+                error: None,
+            },
+            MountPlanEntry {
+                mount_type: MountType::Esp,
+                device_path: PathBuf::from("/dev/disk/by-uuid/fat-uuid-01"),
+                mount_point: PathBuf::from("/boot/efi"),
+                fs_type: FilesystemType::Vfat,
+                options: "umask=0077".to_string(),
+                is_btrfs_subvolume: false,
+                subvolume: None,
+                subvolume_ref: None,
+                status: MountEntryStatus::Planned,
+                source_device: Some(source_device),
+                fstab_entry: None,
+                dependencies: vec![PathBuf::from("/")],
+                error: None,
+            },
+        ];
+        let (_, command_rx) = command_channel(COMMAND_CHANNEL_BUFFER);
+        let (event_tx, _) = event_channel(EVENT_CHANNEL_BUFFER);
+        let manager = TaskManager::new(command_rx, event_tx);
+        *manager.discovery_report.lock().unwrap() = Some(report);
+        *manager.active_mount_plan.lock().unwrap() = Some(mount_plan);
+
+        let report = match manager.target_discovery_report() {
+            Ok(report) => report,
+            Err(error) => panic!("a ESP conhecida deveria casar por UUID: {error}"),
+        };
+        assert_eq!(report.linux_candidates[0].boot_partitions.len(), 1);
+        let esp = &report.linux_candidates[0].boot_partitions[0];
+        assert_eq!(esp.device.path, PathBuf::from("/dev/nvme0n1p1"));
+        assert_eq!(esp.mountpoint.as_deref(), Some(Path::new("/boot/efi")));
     }
 
     fn mount_plan_with_root() -> MountPlan {

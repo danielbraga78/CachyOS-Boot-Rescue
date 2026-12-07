@@ -6,7 +6,7 @@
 
 use crate::discovery::types::{
     BlockDevice, DeviceType, EspCandidate, FilesystemInfo, FilesystemType,
-    LinuxInstallationCandidate,
+    LinuxInstallationCandidate, PartitionType,
 };
 use std::path::{Path, PathBuf};
 
@@ -23,7 +23,9 @@ pub fn identify_linux_installations(
     identify_linux_installations_with_root(devices, esp_candidates, Path::new("/"))
 }
 
-/// Versão interna que permite especificar o caminho raiz.
+/// Versão interna que permite especificar o caminho raiz para compatibilidade com testes.
+/// Detecta TODOS os filesystems Linux nativos montados, não apenas o montado em root_path.
+/// Para Btrfs, verifica subvolumes por /etc/os-release.
 pub fn identify_linux_installations_with_root(
     devices: &[BlockDevice],
     esp_candidates: &[EspCandidate],
@@ -39,13 +41,12 @@ pub fn identify_linux_installations_with_root(
         candidates: &mut Vec<LinuxInstallationCandidate>,
         seen_paths: &mut std::collections::HashSet<PathBuf>,
     ) {
-        // Verifica se este dispositivo tem filesystem Linux nativo montado no caminho raiz
+        // Verifica se este dispositivo tem filesystem Linux nativo montado
         // Aceita qualquer tipo de dispositivo (Partition, Crypto/dm, LVM, etc) que possa ser root
         if let Some(fs) = device.filesystem
             && fs.is_linux_native()
-            && let Some(mp) = &device.mountpoint
-            && mp == root_path
-            && let Some(candidate) = analyze_root_candidate(device, esp_candidates)
+            && let Some(_mp) = &device.mountpoint
+            && let Some(candidate) = analyze_root_candidate(device, esp_candidates, root_path)
         {
             let path = device.path.clone();
             if seen_paths.insert(path) {
@@ -82,22 +83,50 @@ pub fn identify_linux_installations_with_root(
 }
 
 /// Analisa uma partição candidata a raiz (/).
+/// Para Btrfs, verifica subvolumes por /etc/os-release.
+/// O parâmetro root_path é usado para compatibilidade com testes (verifica se é o sistema atual).
 fn analyze_root_candidate(
     root_device: &BlockDevice,
     esp_candidates: &[EspCandidate],
+    root_path: &Path,
 ) -> Option<LinuxInstallationCandidate> {
     let mountpoint = root_device.mountpoint.as_ref()?;
 
     let mut reasons = Vec::new();
     let mut confidence: u8 = 30; // Base por ter filesystem Linux e estar montado
 
-    // Verifica /etc/os-release
+    // Verifica se é o sistema raiz atual (para testes/compatibilidade)
+    let _is_current_root = mountpoint == root_path;
+
+    // Verifica /etc/os-release no ponto de montagem
+    let mut distribution = None;
+    let mut version = None;
+    let mut distribution_id = None;
+    let mut has_os_release = false;
+
     let os_release_path = mountpoint.join(OS_RELEASE_PATH);
-    let (distribution, version, distribution_id, has_os_release) =
-        parse_os_release(&os_release_path);
-    if has_os_release {
+    let (dist, ver, id, has) = parse_os_release(&os_release_path);
+    if has {
+        distribution = dist;
+        version = ver;
+        distribution_id = id;
+        has_os_release = true;
         confidence += 30;
         reasons.push("Encontrado /etc/os-release".to_string());
+    }
+
+    // Se é Btrfs e não achou os-release na raiz, verifica subvolumes
+    if !has_os_release && root_device.filesystem == Some(FilesystemType::Btrfs) {
+        if let Some((subvol_dist, subvol_ver, subvol_id, subvol_has)) =
+            find_os_release_in_btrfs_subvolumes(mountpoint)
+        {
+            distribution = subvol_dist;
+            version = subvol_ver;
+            distribution_id = subvol_id;
+            has_os_release = subvol_has;
+            confidence += 30;
+            reasons.push("Encontrado /etc/os-release em subvolume Btrfs".to_string());
+        }
     }
 
     // Verifica /etc/fstab
@@ -318,6 +347,44 @@ fn detect_btrfs_subvolume(root_device: &BlockDevice, root_mount: &Path) -> (bool
     (false, None)
 }
 
+/// Resultado da busca de os-release em subvolumes.
+type OsReleaseInSubvol = Option<(Option<String>, Option<String>, Option<String>, bool)>;
+
+/// Procura /etc/os-release em subvolumes Btrfs comuns.
+/// Retorna (distribution, version, distribution_id, has_os_release).
+fn find_os_release_in_btrfs_subvolumes(root_mount: &Path) -> OsReleaseInSubvol {
+    // Subvolumes típicos de sistemas Arch/CachyOS
+    let subvols = ["@", "@root", "root"];
+
+    for subvol in subvols {
+        let os_release_path = root_mount.join(subvol).join(OS_RELEASE_PATH);
+        if os_release_path.exists() {
+            let (dist, ver, id, has) = parse_os_release(&os_release_path);
+            if has {
+                return Some((dist, ver, id, true));
+            }
+        }
+    }
+
+    // Fallback: verifica todos os diretórios no ponto de montagem que podem ser subvolumes
+    if let Ok(entries) = std::fs::read_dir(root_mount) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                let os_release_path = path.join(OS_RELEASE_PATH);
+                if os_release_path.exists() {
+                    let (dist, ver, id, has) = parse_os_release(&os_release_path);
+                    if has {
+                        return Some((dist, ver, id, true));
+                    }
+                }
+            }
+        }
+    }
+
+    None
+}
+
 /// Encontra partições adicionais do mesmo disco.
 fn find_additional_partitions(root_device: &BlockDevice) -> Vec<BlockDevice> {
     let additional = Vec::new();
@@ -340,8 +407,25 @@ pub fn identify_from_metadata(devices: &[BlockDevice]) -> Vec<LinuxInstallationC
     let mut candidates = Vec::new();
     let mut seen_paths = std::collections::HashSet::new();
 
+    // Coleta plana de todas as partições da árvore para associar ESPs irmãs
+    // do mesmo disco pai aos candidatos via metadados.
+    fn collect_all_partitions<'a>(device: &'a BlockDevice, partitions: &mut Vec<&'a BlockDevice>) {
+        if device.device_type == DeviceType::Partition {
+            partitions.push(device);
+        }
+        for child in &device.children {
+            collect_all_partitions(child, partitions);
+        }
+    }
+
+    let mut all_partitions = Vec::new();
+    for device in devices {
+        collect_all_partitions(device, &mut all_partitions);
+    }
+
     fn collect_partitions_recursive(
         device: &BlockDevice,
+        all_partitions: &[&BlockDevice],
         candidates: &mut Vec<LinuxInstallationCandidate>,
         seen_paths: &mut std::collections::HashSet<PathBuf>,
     ) {
@@ -368,10 +452,25 @@ pub fn identify_from_metadata(devices: &[BlockDevice]) -> Vec<LinuxInstallationC
                     subsystems_type: None,
                 };
 
+                // Associa ESPs do mesmo disco pai (reprodução da VM de
+                // 06/12/2026): candidatos via metadados não passam por
+                // `associate_boot_partitions`, e sem a ESP em
+                // `boot_partitions` o reparo automático era bloqueado.
+                // Restrito ao mesmo disco pai e ao tipo GPT EFI System.
+                let boot_partitions = all_partitions
+                    .iter()
+                    .filter(|partition| {
+                        partition.partition_type.as_ref() == Some(&PartitionType::EfiSystem)
+                            && device.parent.is_some()
+                            && partition.parent == device.parent
+                    })
+                    .filter_map(|partition| crate::discovery::esp::analyze_esp_candidate(partition))
+                    .collect();
+
                 candidates.push(LinuxInstallationCandidate {
                     root_device: device.clone(),
                     root_filesystem,
-                    boot_partitions: Vec::new(),
+                    boot_partitions,
                     additional_partitions: Vec::new(),
                     distribution: None,
                     version: None,
@@ -391,12 +490,12 @@ pub fn identify_from_metadata(devices: &[BlockDevice]) -> Vec<LinuxInstallationC
 
         // Recursivamente verifica children
         for child in &device.children {
-            collect_partitions_recursive(child, candidates, seen_paths);
+            collect_partitions_recursive(child, all_partitions, candidates, seen_paths);
         }
     }
 
     for device in devices {
-        collect_partitions_recursive(device, &mut candidates, &mut seen_paths);
+        collect_partitions_recursive(device, &all_partitions, &mut candidates, &mut seen_paths);
     }
 
     candidates
@@ -644,6 +743,42 @@ ID_LIKE=arch"#,
                 .iter()
                 .any(|r| r.contains("metadados"))
         );
+    }
+
+    /// Reprodução da VM (06/12/2026): candidato descoberto apenas via
+    /// metadados não tinha a ESP associada, e o reparo automático era
+    /// bloqueado. A partição ESP irmã no mesmo disco deve ser associada.
+    #[test]
+    fn identify_from_metadata_associates_esp_sibling_of_same_disk() {
+        let esp = create_test_device("/dev/sda1", FilesystemType::Vfat, None);
+        let root = create_test_device("/dev/sda2", FilesystemType::Ext4, None);
+
+        let result = identify_from_metadata(&[esp, root]);
+
+        assert_eq!(result.len(), 1);
+        let candidate = &result[0];
+        assert_eq!(candidate.root_device.path, PathBuf::from("/dev/sda2"));
+        assert_eq!(candidate.boot_partitions.len(), 1);
+        assert_eq!(
+            candidate.boot_partitions[0].device.path,
+            PathBuf::from("/dev/sda1")
+        );
+        assert!(candidate.boot_partitions[0].mountpoint.is_none());
+    }
+
+    /// ESP de outro disco não deve ser associada ao candidato: a associação
+    /// por metadados é restrita ao mesmo disco pai.
+    #[test]
+    fn identify_from_metadata_does_not_associate_esp_of_other_disk() {
+        let esp = create_test_device("/dev/sda1", FilesystemType::Vfat, None);
+        let mut root = create_test_device("/dev/sdb2", FilesystemType::Ext4, None);
+        root.parent = Some("sdb".to_string());
+
+        let result = identify_from_metadata(&[esp, root]);
+
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].root_device.path, PathBuf::from("/dev/sdb2"));
+        assert!(result[0].boot_partitions.is_empty());
     }
 
     #[test]
