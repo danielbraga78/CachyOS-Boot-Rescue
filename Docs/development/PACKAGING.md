@@ -2,17 +2,19 @@
 
 ## Estado atual
 
-- Pacote publicado: `cachyos-boot-rescue` `0.1.1-1`, arquitetura `x86_64`.
-- Pré-release: [`v0.1.1-test.1`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.1-test.1).
-- Fonte imutável: `source-v0.1.1-test.1.1`, SHA-256
-  `1db466dcf684094dda56054c878343daa98df920911f5032a31f5e526a18eccb`.
+- Pacote candidato: `cachyos-boot-rescue` `0.1.1-2`, arquitetura `x86_64`.
+- Pré-release candidata: `v0.1.1-test.2` (workflow de publicação pendente).
+- Fonte imutável: `source-v0.1.1-test.2.1`, SHA-256
+  `ee9fc092a31ee54f471a215fe16c6970e5e0a7c5df06c0a6e87098963f2e1aff`.
 - SHA-256 do pacote Arch local candidato:
-  `e8218c3174071ee8d1aca0601b3f49347e1ed193d647ea6a74041e5324f2e9bd`.
+  `e1db1881d140de447630183843312c3df52e3191b21e443e0e81fd2c4f7b5675`.
 - Build local, testes do pacote e `namcap` passaram; há somente os avisos
   conhecidos de diretórios vazios e dependências implicitamente satisfeitas.
-- SHA-256 do pacote publicado:
+- Workflow e publicação da pré-release ainda pendentes.
+- A pré-release publicada anterior continua sendo `v0.1.1-test.1`, pacote
+  `0.1.1-1`, SHA-256
   `78eac4c8c72119af3b83b0ea71f9627ff3903bccce7e5c244752424ffdc27971`.
-- Workflow [47663415875](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47663415875)
+- Workflow anterior [47663415875](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47663415875)
   passou; checksums publicados foram baixados e verificados.
 
 ## Build e verificações
@@ -22,7 +24,7 @@ Na pasta `packaging/`:
 ```bash
 makepkg --printsrcinfo | diff -u .SRCINFO -
 makepkg --cleanbuild --noconfirm --nodeps
-namcap PKGBUILD cachyos-boot-rescue-0.1.1-1-x86_64.pkg.tar.zst
+namcap PKGBUILD cachyos-boot-rescue-0.1.1-2-x86_64.pkg.tar.zst
 ```
 
 O pacote usa `cargo build --release --locked` e executa

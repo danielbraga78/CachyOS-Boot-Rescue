@@ -12,6 +12,20 @@
 
 ## Release atual
 
+### Candidato de pré-release `v0.1.1-test.2`
+
+- [x] Código-fonte fixado na tag imutável
+  `source-v0.1.1-test.2.1` (commit `f452130`); SHA-256 do arquivo-fonte
+  `ee9fc092a31ee54f471a215fe16c6970e5e0a7c5df06c0a6e87098963f2e1aff`.
+- [x] Validação Rust local: fmt, Clippy, build e 715 testes passaram em stable
+  e Rust 1.99.0.
+- [x] Pacote Arch `0.1.1-2` construído e testado; SHA-256 local
+  `e1db1881d140de447630183843312c3df52e3191b21e443e0e81fd2c4f7b5675`.
+- [x] `namcap` sem erros; somente os avisos conhecidos de diretórios vazios e
+  dependências implicitamente satisfeitas.
+- [ ] Workflow de release pendente.
+- [ ] Pré-release e checksums pendentes de publicação e verificação.
+
 ### Pré-release publicada `v0.1.1-test.1`
 
 - [x] Código-fonte revisado e commitado em `176993b`; versão Cargo `0.1.1`.
