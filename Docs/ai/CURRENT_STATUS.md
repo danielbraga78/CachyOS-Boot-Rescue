@@ -1,6 +1,6 @@
 # Status atual
 
-**Atualizado:** 06/12/2026
+**Atualizado:** 07/12/2026
 **Fonte única do status do projeto.**
 
 ## Estado e foco
@@ -170,8 +170,8 @@ compatibilidade com layouts, firmware ou hardware não testados.
     **MSRV Rust 1.99.0** (build e testes).
 
 A pré-release atual é
-[`v0.1.1-test.1`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.1-test.1),
-com pacote Arch `cachyos-boot-rescue-0.1.1-1-x86_64.pkg.tar.zst`.
+[`v0.1.1-test.2`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.1-test.2),
+com pacote Arch `cachyos-boot-rescue-0.1.1-2-x86_64.pkg.tar.zst`.
 
 ## Pendências e limites técnicos
 
@@ -195,11 +195,18 @@ cenários sem evidência como `untested`.
 
 ## Validação mais recente
 
-- Validação local em 07/12/2026 (pós-correção do parser do blkid e da
-  limpeza de pseudo-fs no chroot): `cargo fmt --check`, Clippy (`-D
+- Pré-release [`v0.1.1-test.2`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.1-test.2)
+  publicada em 07/12/2026. Workflow
+  [47922340833](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47922340833)
+  passou; pacote Arch `0.1.1-2` e checksums SHA-256/SHA-512 publicados foram
+  baixados e verificados. SHA-256 do pacote publicado:
+  `a7df6e3450edb8ca99159dcb79f66abf29ee2844df16def52aed7be1c4ec6fe3`.
+- Validação local em 07/12/2026: `cargo fmt --check`, Clippy (`-D
   warnings`), `cargo test --all-targets` (**715 testes**) e
-  `cargo build --locked` passaram. **MSRV Rust 1.99.0**: build e 715
-  testes passaram. Diff pendente de revisão humana (nada commitado).
+  `cargo build --locked` passaram em stable e **MSRV Rust 1.99.0**.
+  `makepkg --cleanbuild --clean --noconfirm --nodeps` passou, incluindo
+  715 testes; `namcap` não reportou erros, apenas avisos já conhecidos de
+  diretórios vazios e dependências implicitamente satisfeitas.
 - Pré-release [`v0.1.1-test.1`](https://github.com/danielbraga78/CachyOS-Boot-Rescue/releases/tag/v0.1.1-test.1)
   publicada em 06/12/2026. Workflow
   [47663415875](https://github.com/danielbraga78/CachyOS-Boot-Rescue/actions/runs/47663415875)
